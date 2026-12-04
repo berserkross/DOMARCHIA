@@ -1,2 +1,41 @@
 # DOMARCHIA
-An open ecosystem for digital autonomy — empowering users to understand, control, create, and share their own digital domains.
+
+DOMARCHIA 是桌面网页上的用户脚本控制台。点击页面右下角的「域」打开命令面板，拖动主球可调整位置。主球和面板共用一个封闭的 ShadowRoot。
+
+## 安装
+
+启用一款用户脚本管理器。仓库里的可安装文件是 [domarchia.user.js](dist/domarchia.user.js)。可以在管理器中创建新脚本，将编辑器的模板全部替换为该文件的完整内容，保存并启用。随后刷新一个普通 HTTP 或 HTTPS 页面。
+
+从本地检验安装流程时，可在仓库根目录运行以下命令，然后在浏览器打开 `http://127.0.0.1:18761/domarchia.user.js`，在管理器安装页核对名称和权限后安装。
+
+```sh
+python -m http.server 18761 --bind 127.0.0.1 --directory dist
+```
+
+## 使用
+
+| 目的 | 操作 |
+|---|---|
+| 调整播放速度 | 点击主球，搜索「媒速」，输入 0.25 到 4 之间的倍速，再点击「媒体倍速」。命令作用于顶层页面的音视频。 |
+| 复制页面内容 | 点击「选取元素」，悬停预览后点击目标，再选「复制文本」或「复制 HTML」。按 Esc 或点「取消选取」会保留上次选择。 |
+| 描边与密码显形 | 「元素描边」接受颜色与线宽。「显示密码」会在每次运行前请求确认。 |
+| 保存常用操作 | 进入「管理按钮」，选择注册动作，新增按钮并保存名称和参数。内置按钮可以改名、隐藏及恢复显示。 |
+| 运行高级 JS | 在「管理按钮」中新增高级 JS，或在「命令行」输入 `eval: return document.title`。默认域为 `sandbox`。选择 `page` 可在页面域运行，受页面内容安全策略约束。确认框显示本次源码与执行域，授权仅对本次有效。 |
+| 管理配置 | 在「配置」中按行编辑黑名单。域名匹配该域及其子域，URL 通配符按完整地址匹配。保存后下次加载生效。在同一面板可导出完整 JSON、从文件读取或粘贴 JSON，再点击「用以上 JSON 替换全部配置」。 |
+
+控制台只在顶层页面启动。默认黑名单涵盖部分支付、银行和邮箱域名，完整列表见 [启动黑名单](src/core/blacklist.js)。普通播放器容器进入全屏时会携带控制台，退出后主球复位。顶层视频可在进入原生视频全屏前调速，iframe 内的媒体控制留待后续版本。
+
+DOMARCHIA 自身及内置动作遵守无遥测、无外发数据约束。配置保存在脚本管理器内，复制动作写入剪贴板。高级 JS 属于用户代码，可能读取页面数据或发起网络请求。保存、导入、启用和刷新只加载源码文本。
+
+## 构建与验收
+
+```sh
+pnpm install --frozen-lockfile
+pnpm build
+pnpm check:dist
+node --test
+```
+
+esbuild 输出可读的 ES2020 单文件。产物检查会重建并逐字节比对，检查元数据头、严格模式和 1,800,000 字节上限。管理器版本、逐项实测和环境限制见 [Step 4 验收记录](artifacts/20261203-step4/验收记录.md)。
+
+[社区命令 JSON 草案](docs/community-commands.md) · [Apache License 2.0](LICENSE)

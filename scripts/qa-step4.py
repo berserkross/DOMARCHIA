@@ -1,0 +1,836 @@
+import contextlib
+import json
+import os
+import re
+import subprocess
+import sys
+import tempfile
+import threading
+import time
+import traceback
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+
+from selenium import webdriver
+from selenium.common.exceptions import NoSuchElementException, WebDriverException
+from selenium.webdriver.common.by import By
+from selenium.webdriver.common.keys import Keys
+from selenium.webdriver.firefox.service import Service
+from selenium.webdriver.support.ui import Select
+
+
+BASE = Path(__file__).resolve().parent.parent
+HARNESS = BASE / "tmp" / "20261203-step4"
+DIST = BASE / "dist" / "domarchia.user.js"
+SERVER_URL = "http://127.0.0.1:18764"
+INSTALL_URL = SERVER_URL + "/install"
+TEST_URL = SERVER_URL + "/test"
+MANAGERS = ("tampermonkey", "violentmonkey", "scriptcat")
+INSTALL_TIMEOUT = 30
+PAGE_TIMEOUT = 30
+POLL_INTERVAL = 0.2
+SC_HEADFUL = os.environ.get("DOMARCHIA_SC_HEADFUL", "").lower() in {"1", "true", "yes"}
+FIXTURE = """<!doctype html>
+<meta charset="utf-8">
+<title>DOMARCHIA QA</title>
+<script>
+window.__qaErrors = [];
+window.addEventListener("error", event => window.__qaErrors.push(String(event.error || event.message)));
+window.addEventListener("unhandledrejection", event => window.__qaErrors.push(String(event.reason)));
+</script>
+<section id="player">
+  <video></video>
+  <button id="full" onclick="this.parentElement.requestFullscreen()">Fullscreen</button>
+</section>
+<a id="pick" href="#unexpected">Selected DOMARCHIA fixture</a>
+<input id="pw" type="password">
+<textarea id="paste"></textarea>
+<iframe src="/frame"></iframe>
+"""
+
+
+class Handler(BaseHTTPRequestHandler):
+    def do_GET(self):
+        path = self.path.split("?", 1)[0]
+        if path == "/domarchia.user.js":
+            body, mime = DIST.read_bytes(), "application/javascript"
+        elif path == "/install":
+            body, mime = b'<a id="install" href="/domarchia.user.js">Install DOMARCHIA</a>', "text/html"
+        elif path == "/frame":
+            body, mime = b"<p>iframe</p>", "text/html"
+        else:
+            body, mime = FIXTURE.encode("utf-8"), "text/html"
+
+        self.send_response(200)
+        self.send_header("Content-Type", mime + "; charset=utf-8")
+        self.send_header("Cache-Control", "no-store")
+        self.end_headers()
+        self.wfile.write(body)
+
+    def log_message(self, *_args):
+        return
+
+
+SERVER = ThreadingHTTPServer(("127.0.0.1", 18764), Handler)
+threading.Thread(target=SERVER.serve_forever, daemon=True).start()
+
+
+class StageFailure(RuntimeError):
+    def __init__(self, stage, message):
+        super().__init__(message)
+        self.stage = stage
+
+
+class Tee:
+    def __init__(self, *streams):
+        self.streams = streams
+
+    def write(self, value):
+        for stream in self.streams:
+            stream.write(value)
+            stream.flush()
+
+    def flush(self):
+        for stream in self.streams:
+            stream.flush()
+
+
+def now():
+    return time.strftime("%Y-%m-%dT%H:%M:%S%z")
+
+
+def json_text(value):
+    try:
+        return json.dumps(value, ensure_ascii=False, sort_keys=True)
+    except TypeError:
+        return repr(value)
+
+
+def write_result(path, result):
+    path.write_text(json.dumps(result, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+
+
+def process_tree_kill(pid, label):
+    if not pid:
+        return
+    try:
+        completed = subprocess.run(
+            ["taskkill", "/PID", str(pid), "/T", "/F"],
+            capture_output=True,
+            text=True,
+            timeout=8,
+            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+        )
+        print("KILL", label, pid, completed.returncode, completed.stdout.strip(), completed.stderr.strip())
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        print("KILL_ERROR", label, pid, repr(exc))
+
+
+def quit_driver(driver, firefox_pid, geckodriver_pid):
+    if driver is not None:
+        finished = threading.Event()
+
+        def do_quit():
+            try:
+                driver.quit()
+            except Exception as exc:
+                print("QUIT_ERROR", repr(exc))
+            finally:
+                finished.set()
+
+        threading.Thread(target=do_quit, daemon=True).start()
+        if not finished.wait(8):
+            print("QUIT_TIMEOUT")
+    process_tree_kill(firefox_pid, "firefox")
+    process_tree_kill(geckodriver_pid, "geckodriver")
+
+
+def safe_handles(driver):
+    try:
+        return list(driver.window_handles)
+    except WebDriverException as exc:
+        print("WINDOW_HANDLES_ERROR", repr(exc))
+        return []
+
+
+def safe_url(driver):
+    try:
+        return driver.current_url
+    except WebDriverException as exc:
+        return "<unavailable: %s>" % exc.__class__.__name__
+
+
+def visible_buttons(driver):
+    controls = []
+    try:
+        elements = driver.find_elements(
+            By.CSS_SELECTOR,
+            "button,input[type=button],input[type=submit],a[role=button],[role=button]",
+        )
+    except WebDriverException:
+        return controls
+
+    for element in elements:
+        try:
+            if not element.is_displayed():
+                continue
+            controls.append(
+                {
+                    "tag": element.tag_name,
+                    "text": (element.text or "").strip()[:200],
+                    "id": element.get_attribute("id") or "",
+                }
+            )
+        except WebDriverException:
+            continue
+    return controls
+
+
+def snapshot(driver):
+    tabs = []
+    original = None
+    handles = safe_handles(driver)
+    try:
+        original = driver.current_window_handle
+    except WebDriverException:
+        pass
+
+    for handle in handles:
+        tab = {"handle": handle, "url": "<unavailable>", "buttons": []}
+        try:
+            driver.switch_to.window(handle)
+            tab["url"] = safe_url(driver)
+            tab["buttons"] = visible_buttons(driver)
+        except WebDriverException as exc:
+            tab["error"] = repr(exc)
+        tabs.append(tab)
+
+    if original:
+        try:
+            driver.switch_to.window(original)
+        except WebDriverException:
+            pass
+    return tabs
+
+
+def browser_console_errors(driver):
+    errors = []
+    try:
+        logs = driver.get_log("browser")
+        errors.extend(log for log in logs if log.get("level") in {"SEVERE", "ERROR"})
+    except (AttributeError, WebDriverException):
+        pass
+
+    try:
+        page_errors = driver.execute_script("return window.__qaErrors || []")
+        errors.extend({"source": "window", "message": value} for value in page_errors)
+    except WebDriverException:
+        pass
+    return errors
+
+
+def wait_until(driver, predicate, timeout, stage):
+    deadline = time.monotonic() + timeout
+    last_error = None
+    while time.monotonic() < deadline:
+        try:
+            value = predicate()
+            if value:
+                return value
+        except WebDriverException as exc:
+            last_error = exc
+        time.sleep(POLL_INTERVAL)
+    detail = "timeout after %ss" % timeout
+    if last_error:
+        detail += ": " + repr(last_error)
+    raise StageFailure(stage, detail)
+
+
+def extension_storage(driver, handle):
+    try:
+        driver.switch_to.window(handle)
+        if not safe_url(driver).startswith("moz-extension:"):
+            return {"available": False, "reason": "not-extension-page"}
+
+        driver.set_script_timeout(3)
+        return driver.execute_async_script(
+            """
+            const done = arguments[arguments.length - 1];
+            (async () => {
+              try {
+                if (globalThis.browser?.storage?.local) {
+                  done({available: true, data: await globalThis.browser.storage.local.get(null)});
+                  return;
+                }
+                if (globalThis.chrome?.storage?.local) {
+                  const data = await new Promise((resolve, reject) => {
+                    globalThis.chrome.storage.local.get(null, value => {
+                      const error = globalThis.chrome.runtime?.lastError;
+                      if (error) reject(new Error(error.message));
+                      else resolve(value);
+                    });
+                  });
+                  done({available: true, data});
+                  return;
+                }
+                done({available: false, reason: "storage.local-unavailable"});
+              } catch (error) {
+                done({available: false, reason: String(error)});
+              }
+            })();
+            """
+        )
+    except WebDriverException as exc:
+        return {"available": False, "reason": repr(exc)}
+
+
+def contains_install_marker(storage):
+    if not storage.get("available"):
+        return False
+    marker = json_text(storage.get("data"))
+    return bool(re.search(r"DOMARCHIA|domarchia\\.user\\.js|// ==UserScript==", marker, re.I))
+
+
+def click_install_controls(driver):
+    for handle in safe_handles(driver):
+        try:
+            driver.switch_to.window(handle)
+            page_url = safe_url(driver)
+            if not page_url.startswith("moz-extension:"):
+                continue
+            if not re.search(r"ask|install|confirm", page_url, re.I):
+                continue
+            controls = driver.find_elements(
+                By.CSS_SELECTOR,
+                "button,input[type=button],input[type=submit],a[role=button],[role=button]",
+            )
+            for control in controls:
+                try:
+                    label = " ".join(
+                        part
+                        for part in (
+                            control.text,
+                            control.get_attribute("value"),
+                            control.get_attribute("aria-label"),
+                            control.get_attribute("title"),
+                        )
+                        if part
+                    ).strip()
+                    if (
+                        control.is_displayed()
+                        and control.is_enabled()
+                        and re.search(
+                            r"install|confirm|reinstall|update|allow|enable|add|安装|确认|允许|启用|添加",
+                            label,
+                            re.I,
+                        )
+                    ):
+                        control.click()
+                        print("INSTALL_CONTROL_CLICKED", safe_url(driver), label[:120])
+                        return True
+                except WebDriverException:
+                    continue
+        except WebDriverException:
+            continue
+    return False
+
+
+def poll_installation(driver, result):
+    deadline = time.monotonic() + INSTALL_TIMEOUT
+    observations = []
+    while time.monotonic() < deadline:
+        for handle in safe_handles(driver):
+            storage = extension_storage(driver, handle)
+            if storage.get("available"):
+                observations.append(
+                    {
+                        "url": safe_url(driver),
+                        "keys": sorted(str(key) for key in storage.get("data", {}).keys()),
+                    }
+                )
+                if contains_install_marker(storage):
+                    result["installation"] = {
+                        "status": "stored",
+                        "storage_url": safe_url(driver),
+                        "storage_keys": sorted(str(key) for key in storage.get("data", {}).keys()),
+                    }
+                    return True
+        click_install_controls(driver)
+        time.sleep(POLL_INTERVAL)
+
+    result["installation"] = {
+        "status": "timeout",
+        "storage_observations": observations[-20:],
+    }
+    return False
+
+
+def open_storage_probe(driver, manager, addon_id):
+    probe_paths = {
+        "tampermonkey": "options.html",
+        "scriptcat": "src/options.html",
+    }
+    path = probe_paths.get(manager)
+    if not path:
+        return
+    try:
+        driver.switch_to.new_window("tab")
+        driver.get("moz-extension://%s/%s" % (addon_id, path))
+        print("STORAGE_PROBE", safe_url(driver))
+    except WebDriverException as exc:
+        print("STORAGE_PROBE_ERROR", manager, repr(exc))
+
+
+def extension_permission_state(driver, handle):
+    try:
+        driver.switch_to.window(handle)
+        if not safe_url(driver).startswith("moz-extension:"):
+            return {"available": False, "reason": "not-extension-page"}
+
+        driver.set_script_timeout(3)
+        return driver.execute_async_script(
+            """
+            const done = arguments[arguments.length - 1];
+            (async () => {
+              try {
+                const api = globalThis.browser || globalThis.chrome;
+                if (!api) {
+                  done({available: false, reason: "browser-api-unavailable"});
+                  return;
+                }
+                const contains = api.permissions?.contains
+                  ? await api.permissions.contains({permissions: ["userScripts", "webRequestBlocking"]})
+                  : false;
+                done({
+                  available: true,
+                  permissions: Boolean(contains),
+                  userScripts: typeof api.userScripts !== "undefined",
+                  hasPermissionsApi: Boolean(api.permissions?.contains)
+                });
+              } catch (error) {
+                done({available: false, reason: String(error)});
+              }
+            })();
+            """
+        )
+    except WebDriverException as exc:
+        return {"available": False, "reason": repr(exc)}
+
+
+def click_permission_controls(driver):
+    clicked = []
+    for handle in safe_handles(driver):
+        try:
+            driver.switch_to.window(handle)
+            if not safe_url(driver).startswith("moz-extension:"):
+                continue
+            controls = driver.find_elements(
+                By.CSS_SELECTOR,
+                "button,input[type=button],input[type=submit],[role=button],label",
+            )
+            for control in controls:
+                try:
+                    label = " ".join(
+                        part
+                        for part in (
+                            control.text,
+                            control.get_attribute("value"),
+                            control.get_attribute("aria-label"),
+                            control.get_attribute("title"),
+                        )
+                        if part
+                    ).strip()
+                    if (
+                        control.is_displayed()
+                        and re.search(
+                            r"permission|user.?script|web.?request|allow|enable|grant|授权|权限|允许|启用",
+                            label,
+                            re.I,
+                        )
+                    ):
+                        control.click()
+                        clicked.append(label[:120])
+                except WebDriverException:
+                    continue
+        except WebDriverException:
+            continue
+    return clicked
+
+
+def grant_scriptcat_permissions(driver, addon_id, result):
+    states = []
+    for handle in safe_handles(driver):
+        state = extension_permission_state(driver, handle)
+        if state.get("available"):
+            states.append(state)
+            if state.get("permissions") and state.get("userScripts"):
+                result["permission"] = {"status": "granted", "states": states}
+                return True
+
+    if not SC_HEADFUL:
+        result["permission"] = {
+            "status": "manual-required",
+            "states": states,
+            "reason": (
+                "ScriptCat 1.5.2 declares userScripts and webRequestBlocking as "
+                "optional_permissions. No verified Firefox preference pre-grant was found."
+            ),
+        }
+        return False
+
+    options_url = "moz-extension://%s/src/options.html" % addon_id
+    try:
+        driver.switch_to.new_window("tab")
+        driver.get(options_url)
+        wait_until(driver, lambda: safe_url(driver).startswith("moz-extension:"), 10, "scriptcat-permission-page")
+    except (WebDriverException, StageFailure) as exc:
+        result["permission"] = {"status": "failed", "reason": repr(exc)}
+        return False
+
+    print(
+        "ScriptCat permission page opened. Complete the userScripts and "
+        "webRequestBlocking authorization if Firefox shows a prompt."
+    )
+    clicked = click_permission_controls(driver)
+    print("PERMISSION_CONTROLS_CLICKED", clicked)
+
+    for handle in safe_handles(driver):
+        state = extension_permission_state(driver, handle)
+        if state.get("available"):
+            states.append(state)
+
+    granted = any(state.get("permissions") and state.get("userScripts") for state in states)
+    if not granted:
+        try:
+            input("完成 ScriptCat 授权后按 Enter 继续：")
+        except EOFError:
+            pass
+        for handle in safe_handles(driver):
+            state = extension_permission_state(driver, handle)
+            if state.get("available"):
+                states.append(state)
+        granted = any(state.get("permissions") and state.get("userScripts") for state in states)
+
+    result["permission"] = {
+        "status": "granted" if granted else "manual-required",
+        "states": states[-10:],
+        "controls_clicked": clicked,
+    }
+    return granted
+
+
+def make_driver(manager, profile):
+    binary = HARNESS / "browser" / "firefox" / "firefox.exe"
+    extension = HARNESS / (manager + ".xpi")
+    if not binary.exists():
+        raise StageFailure("browser", "Firefox not found: %s" % binary)
+    if not extension.exists():
+        raise StageFailure("browser", "XPI not found: %s" % extension)
+
+    environment = {
+        **os.environ,
+        "TMP": str(HARNESS / "runtime"),
+        "TEMP": str(HARNESS / "runtime"),
+        "TMPDIR": str(HARNESS / "runtime"),
+        "MOZ_CRASHREPORTER_DISABLE": "1",
+    }
+    (HARNESS / "runtime").mkdir(exist_ok=True)
+
+    options = webdriver.FirefoxOptions()
+    options.binary_location = str(binary)
+    if manager != "scriptcat" or not SC_HEADFUL:
+        options.add_argument("-headless")
+    options.add_argument("-no-remote")
+    options.add_argument("-profile")
+    options.add_argument(str(profile))
+
+    preferences = {
+        "browser.shell.checkDefaultBrowser": False,
+        "app.update.auto": False,
+        "browser.tabs.warnOnClose": False,
+        "toolkit.telemetry.enabled": False,
+        "datareporting.healthreport.uploadEnabled": False,
+        "browser.startup.homepage_override.mstone": "ignore",
+        "remote.system-access-check.enabled": False,
+    }
+    for name, value in preferences.items():
+        options.set_preference(name, value)
+
+    service = Service(
+        executable_path=str(HARNESS / "geckodriver.exe"),
+        service_args=["--allow-system-access"],
+        env=environment,
+        log_output=str(HARNESS / (manager + ".log")),
+    )
+    driver = webdriver.Firefox(options=options, service=service)
+    driver.set_page_load_timeout(15)
+    return driver, service, extension
+
+
+def find_root(driver):
+    try:
+        hosts = driver.find_elements(By.CSS_SELECTOR, "body > div")
+    except WebDriverException:
+        return None
+    for host in hosts:
+        try:
+            shadow = host.shadow_root
+            if shadow.find_elements(By.CSS_SELECTOR, "#orb"):
+                return shadow
+        except WebDriverException:
+            continue
+    return None
+
+
+def wait_for_root_after_reload(driver, result):
+    driver.get(TEST_URL)
+    deadline = time.monotonic() + PAGE_TIMEOUT
+    reloads = 0
+    next_reload = time.monotonic() + 5
+    while time.monotonic() < deadline:
+        if find_root(driver):
+            result["page_load"] = {"status": "root-found", "reloads": reloads}
+            return
+        if reloads < 2 and time.monotonic() >= next_reload:
+            reloads += 1
+            print("TEST_RELOAD", reloads)
+            try:
+                driver.refresh()
+            except WebDriverException as exc:
+                print("TEST_RELOAD_ERROR", repr(exc))
+            next_reload = time.monotonic() + 5
+        time.sleep(POLL_INTERVAL)
+    raise StageFailure("test-page-injection", "DOMARCHIA root not found after load and reloads")
+
+
+def shadow_query(driver, selector):
+    root = find_root(driver)
+    if root is None:
+        raise NoSuchElementException("closed ShadowRoot not found")
+    return root.find_element(By.CSS_SELECTOR, selector)
+
+
+def click_shadow(driver, selector):
+    shadow_query(driver, selector).click()
+
+
+def click_named(driver, label):
+    root = find_root(driver)
+    if root is None:
+        raise NoSuchElementException("closed ShadowRoot not found")
+    for button in root.find_elements(By.CSS_SELECTOR, "button"):
+        try:
+            if button.is_displayed() and button.text.strip() == label:
+                button.click()
+                return
+        except WebDriverException:
+            continue
+    raise NoSuchElementException("button not found: " + label)
+
+
+def mark(result, stage):
+    result["current_stage"] = stage
+
+
+def run_behaviors(driver, result):
+    result["passed"] = []
+    wait_for_root_after_reload(driver, result)
+    result["passed"].append("installed-top")
+
+    mark(result, "iframe")
+    driver.switch_to.frame(driver.find_element(By.TAG_NAME, "iframe"))
+    assert find_root(driver) is None
+    driver.switch_to.default_content()
+    result["passed"].append("iframe")
+
+    mark(result, "picker")
+    click_shadow(driver, "#orb")
+    click_shadow(driver, "#pick")
+    driver.find_element(By.ID, "pick").click()
+    assert driver.find_element(By.ID, "pick").get_attribute("data-da-selected") == "true"
+    assert "#" not in driver.current_url
+    result["passed"].append("picker")
+
+    mark(result, "clipboard")
+    for name in ("复制文本", "复制 HTML"):
+        click_named(driver, name)
+        wait_until(driver, lambda: shadow_query(driver, "output").text == "已复制", 10, "clipboard-" + name)
+        click_shadow(driver, "#close")
+        paste = driver.find_element(By.ID, "paste")
+        paste.clear()
+        paste.send_keys(Keys.CONTROL, "v")
+        expected = driver.execute_script(
+            "const a=document.querySelector('#pick'); return arguments[0] ? a.outerHTML : a.textContent;",
+            name.endswith("HTML"),
+        )
+        assert paste.get_attribute("value") == expected
+        result["passed"].append(name)
+        click_shadow(driver, "#orb")
+
+    mark(result, "danger-confirm")
+    click_named(driver, "⚠ 显示密码")
+    click_shadow(driver, "#deny")
+    assert driver.find_element(By.ID, "pw").get_attribute("type") == "password"
+    click_named(driver, "⚠ 显示密码")
+    click_shadow(driver, "#allow")
+    wait_until(
+        driver,
+        lambda: driver.find_element(By.ID, "pw").get_attribute("type") == "text",
+        10,
+        "danger-confirm",
+    )
+    result["passed"].append("danger-confirm")
+
+    mark(result, "sandbox")
+    click_shadow(driver, "#terminal")
+    shadow_query(driver, "#editor textarea").send_keys("eval: return 37")
+    click_named(driver, "运行命令")
+    click_shadow(driver, "#allow")
+    wait_until(driver, lambda: shadow_query(driver, "output").text == "37", 10, "sandbox")
+    result["passed"].append("sandbox")
+
+    mark(result, "page")
+    Select(shadow_query(driver, "#editor select")).select_by_value("page")
+    click_named(driver, "运行命令")
+    click_shadow(driver, "#deny")
+    wait_until(driver, lambda: shadow_query(driver, "output").text == "已取消", 10, "page-cancel")
+    click_named(driver, "运行命令")
+    click_shadow(driver, "#allow")
+    wait_until(driver, lambda: shadow_query(driver, "output").text == "37", 10, "page")
+    result["passed"].append("page")
+
+    mark(result, "blacklist")
+    click_shadow(driver, "#settings")
+    field = shadow_query(driver, "#editor textarea")
+    field.send_keys(Keys.END, Keys.ENTER, "*://*/blocked")
+    click_named(driver, "保存黑名单")
+    wait_until(driver, lambda: "已保存" in shadow_query(driver, "output").text, 10, "blacklist-save")
+    click_shadow(driver, "#close")
+
+    driver.get(SERVER_URL + "/blocked")
+    if find_root(driver) is not None:
+        raise StageFailure("blacklist", "UI mounted on a blacklisted page")
+    driver.get(TEST_URL)
+    wait_until(driver, lambda: find_root(driver), 10, "blacklist-recovery")
+    result["passed"].append("storage-blacklist")
+
+    mark(result, "fullscreen")
+    driver.find_element(By.ID, "full").click()
+    wait_until(
+        driver,
+        lambda: driver.execute_script("return document.fullscreenElement?.id") == "player",
+        10,
+        "fullscreen-enter",
+    )
+    wait_until(driver, lambda: driver.find_elements(By.CSS_SELECTOR, "#player > div"), 10, "fullscreen-mount")
+    click_shadow(driver, "#orb")
+    wait_until(driver, lambda: shadow_query(driver, "dialog").get_attribute("open"), 10, "fullscreen-dialog")
+    driver.execute_async_script("document.exitFullscreen().then(arguments[0])")
+    wait_until(driver, lambda: driver.find_elements(By.CSS_SELECTOR, "body > div"), 10, "fullscreen-exit")
+    assert len(driver.find_elements(By.CSS_SELECTOR, "body > div")) == 1
+    click_shadow(driver, "#close")
+    click_shadow(driver, "#orb")
+    wait_until(driver, lambda: shadow_query(driver, "dialog").get_attribute("open"), 10, "fullscreen-reopen")
+    result["passed"].append("fullscreen")
+
+
+def run_manager(manager):
+    result = {
+        "manager": manager,
+        "started_at": now(),
+        "status": "failed",
+        "failed_stage": None,
+        "passed": [],
+        "installation": {},
+        "permission": {},
+        "tabs": [],
+        "visible_buttons": [],
+        "console_errors": [],
+        "profile": None,
+    }
+    driver = None
+    firefox_pid = None
+    geckodriver_pid = None
+    output_path = HARNESS / (manager + ".out")
+    result_path = HARNESS / (manager + "-results.json")
+
+    with output_path.open("w", encoding="utf-8") as output:
+        stream = Tee(sys.__stdout__, output)
+        with contextlib.redirect_stdout(stream), contextlib.redirect_stderr(stream):
+            try:
+                profile = Path(tempfile.mkdtemp(prefix="profile-%s-" % manager, dir=str(HARNESS)))
+                result["profile"] = str(profile)
+                driver, service, extension = make_driver(manager, profile)
+
+                try:
+                    firefox_pid = int(driver.capabilities.get("moz:processID") or 0)
+                except (TypeError, ValueError):
+                    firefox_pid = None
+                try:
+                    geckodriver_pid = service.process.pid if service.process else None
+                except AttributeError:
+                    geckodriver_pid = None
+
+                addon_id = driver.install_web_extension(str(extension), permanent=True)
+                result["extension_id"] = addon_id
+                print("EXTENSION_INSTALLED", addon_id)
+                open_storage_probe(driver, manager, addon_id)
+
+                driver.switch_to.new_window("tab")
+                driver.get(INSTALL_URL)
+                driver.find_element(By.ID, "install").click()
+                if not poll_installation(driver, result):
+                    raise StageFailure("userscript-install", "manager storage did not contain DOMARCHIA")
+
+                if manager == "scriptcat" and not grant_scriptcat_permissions(driver, addon_id, result):
+                    raise StageFailure("scriptcat-permissions", "optional permissions were not granted")
+
+                driver.switch_to.default_content()
+                run_behaviors(driver, result)
+                result["status"] = "passed"
+                print(manager, "10/10 PASS")
+            except StageFailure as exc:
+                result["failed_stage"] = exc.stage
+                result["error"] = str(exc)
+                print("FAIL", manager, exc.stage, str(exc))
+            except Exception as exc:
+                result["failed_stage"] = result["failed_stage"] or result.get("current_stage") or "unexpected"
+                result["error"] = repr(exc)
+                traceback.print_exc()
+            finally:
+                if driver is not None:
+                    result["tabs"] = snapshot(driver)
+                    result["visible_buttons"] = [
+                        button for tab in result["tabs"] for button in tab.get("buttons", [])
+                    ]
+                    result["console_errors"] = browser_console_errors(driver)
+                result["finished_at"] = now()
+                write_result(result_path, result)
+                quit_driver(driver, firefox_pid, geckodriver_pid)
+                print("RESULT", result_path)
+    return result
+
+
+def main():
+    if not DIST.exists():
+        raise SystemExit("dist/domarchia.user.js not found: %s" % DIST)
+
+    selected = [manager for manager in sys.argv[1:] if manager in MANAGERS]
+    if not selected:
+        selected = list(MANAGERS)
+
+    results = []
+    try:
+        for manager in selected:
+            results.append(run_manager(manager))
+    finally:
+        SERVER.shutdown()
+        SERVER.server_close()
+
+    print(json.dumps(results, ensure_ascii=False, indent=2))
+    raise SystemExit(0 if all(item["status"] == "passed" for item in results) else 1)
+
+
+if __name__ == "__main__":
+    main()
+

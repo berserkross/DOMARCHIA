@@ -1,0 +1,18 @@
+// ==UserScript==
+// @name         DOMARCHIA
+// @namespace    DOMARCHIA
+// @version      0.1.0
+// @description  桌面网页控制台
+// @license      Apache-2.0
+// @match        *://*/*
+// @noframes
+// @sandbox      DOM
+// @inject-into  content
+// @run-at       document-end
+// @grant        GM.getValue
+// @grant        GM_getValue
+// @grant        GM.setValue
+// @grant        GM_setValue
+// @grant        GM.setClipboard
+// @grant        GM_setClipboard
+// ==/UserScript==

@@ -1,0 +1,215 @@
+import { pick } from "./picker.js";
+import { execute, parseLine } from "../core/execute.js";
+import { chooseWorld, showSettings } from "./settings.js";
+
+export function mountPanel(registry, store) {
+  const host = document.body.appendChild(document.createElement("div"));
+  const root = host.attachShadow({ mode: "closed" });
+  root.innerHTML = `<style>
+    :host{all:initial} *{box-sizing:border-box} [hidden]{display:none!important}
+    button,input,select,dialog{font:15px system-ui;color:#162a30}button{cursor:pointer}
+    #orb,#cancel{position:fixed;right:18px;bottom:18px;z-index:2147483647;background:#135d59;color:white;border:0;padding:12px}
+    #orb{border-radius:50%;width:54px;height:54px;touch-action:none}
+    dialog{width:min(470px,95vw);max-height:85vh;border:1px solid #829997;border-radius:12px;padding:18px;background:#fff}
+    dialog::backdrop{background:#10232266} header,.row,footer{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:8px 0}
+    header strong,.row button:first-child{flex:1} button,input,select{padding:6px;border:1px solid #b8c9c6;border-radius:5px}
+    .row input{width:70px} #search{width:100%} #box{position:fixed;outline:2px solid #007969;pointer-events:none;z-index:2147483647}
+    textarea,pre{display:block;width:100%;min-height:5em;white-space:pre-wrap;overflow-wrap:anywhere;font:14px monospace}
+    pre{max-height:40vh;overflow:auto} #editor label{display:block;margin:8px 0} output{white-space:pre-wrap;overflow-wrap:anywhere}
+  </style><button id="orb" aria-label="打开 DOMARCHIA">域</button><div hidden id="box"></div>
+  <button hidden id="cancel">取消选取</button><dialog aria-label="DOMARCHIA"><header><strong>DOMARCHIA</strong>
+  <button id="close">关闭</button></header><input id="search" aria-label="搜索命令" placeholder="搜索命令">
+  <div id="results"></div><footer><button id="pick">选取元素</button><button id="manage">管理按钮</button>
+  <button id="terminal">命令行</button><button id="settings">配置</button></footer>
+  <section id="editor" hidden></section><output role="status"></output></dialog>
+  <template><dialog id="confirm" aria-label="危险操作确认"><strong>⚠ 危险操作</strong><p></p>
+  <pre tabindex="0" dir="ltr"></pre><button id="deny" autofocus>取消</button><button id="allow">仅执行这一次</button></dialog></template>`;
+  const q = selector => root.querySelector(selector);
+  const dialog = q("dialog"), orb = q("#orb"), editor = q("#editor"), search = q("#search");
+  const status = text => { q("output").textContent = String(text ?? "已执行"); };
+  function confirmRun({ name, world, source }) {
+    if (q("#confirm")) return false;
+    const box = q("template").content.firstElementChild.cloneNode(true);
+    root.append(box);
+    box.querySelector("p").textContent = name + " · 执行域 " + world +
+      (source === undefined ? "" : "。以下用户代码可能访问页面数据或发起网络请求。");
+    const code = box.querySelector("pre");
+    code.hidden = source === undefined;
+    code.textContent = source ?? "";
+    box.showModal();
+    q("#deny").focus();
+    return new Promise(resolve => {
+      function finish(approved) {
+        if (box.open) box.close();
+        box.remove();
+        resolve(approved);
+      }
+      q("#allow").onclick = event => {
+        if (event.isTrusted) finish(true);
+      };
+      q("#deny").onclick = () => finish(false);
+      box.addEventListener("close", () => finish(false), { once: true });
+    });
+  }
+  async function run(request, args) {
+    status(await execute(request, registry, args, host, confirmRun));
+  }
+  function node(parent, tag, text) {
+    const item = parent.appendChild(document.createElement(tag));
+    if (text !== undefined) item.textContent = text;
+    return item;
+  }
+  function button(parent, name, click) {
+    const b = node(parent, "button", name);
+    b.onclick = async () => {
+      try { await click(); } catch (error) { status(error?.message ?? String(error)); }
+    };
+  }
+  function parameterInputs(parent, action, args = {}) {
+    const inputs = Object.entries(action.parameters ?? {}).map(([key, rule]) => {
+      const label = node(parent, "label", rule.label);
+      const input = node(label, "input");
+      input.type = typeof rule.default === "number" ? "number" : "color";
+      input.step = "any";
+      input.value = args[key] ?? rule.default;
+      return [key, rule, input];
+    });
+    return () => Object.fromEntries(inputs.map(([key, rule, input]) => {
+      const value = input.type === "number" ? input.valueAsNumber : input.value;
+      if (!rule.validate(value)) throw new Error(rule.label + "参数无效");
+      return [key, value];
+    }));
+  }
+  function matches(text, query) {
+    let index = 0;
+    for (const character of text.toLowerCase()) if (character === query[index]) index++;
+    return index === query.length;
+  }
+  function render() {
+    const results = q("#results");
+    results.replaceChildren();
+    for (const command of registry.values()) {
+      if (!command.enabled) continue;
+      const action = command.kind === "action" ? registry.get(command.actionId) : command;
+      const name = command.name || action.name || command.id;
+      if (!matches(name + " " + command.id, search.value.trim().toLowerCase())) continue;
+      const row = node(results, "div");
+      row.className = "row";
+      button(row, (command.danger ? "⚠ " : "") + name, () => run(command.id, values()));
+      const values = parameterInputs(row, action, command.args);
+    }
+  }
+  function refresh(updated) {
+    registry = updated;
+    render();
+  }
+  async function change(record, remove = false) {
+    refresh(await store.save(record, remove));
+    manage();
+  }
+  const newId = () => "user:" + crypto.getRandomValues(new Uint32Array(4)).join("-");
+  function editScript(command) {
+    editor.replaceChildren();
+    const name = node(node(editor, "label", "脚本名称"), "input");
+    name.value = command?.name ?? "";
+    const world = chooseWorld(editor, node, command?.world);
+    const source = node(node(editor, "label", "JavaScript 源码"), "textarea");
+    source.value = command?.source ?? "";
+    source.spellcheck = false;
+    button(editor, "保存脚本", () => {
+      if (!name.value.trim()) throw new Error("请输入脚本名称");
+      return change({ id: command?.id ?? newId(), kind: "script", name: name.value.trim(),
+        source: source.value, world: world.value });
+    });
+  }
+  function edit(command, action) {
+    editor.replaceChildren();
+    const label = node(editor, "label", "按钮名称");
+    const input = node(label, "input");
+    input.value = command?.name || action.name;
+    const values = parameterInputs(editor, command?.builtIn ? {} : action, command?.args);
+    button(editor, "保存按钮", async () => {
+      const name = input.value.trim();
+      if (!name) throw new Error("请输入按钮名称");
+      const id = command?.id || newId();
+      await change(command?.builtIn ? { id, kind:"builtin", name, enabled:command.enabled } :
+        { id, kind:"action", actionId:action.id, args:values(), name, enabled:command?.enabled ?? true });
+    });
+  }
+  function manage() {
+    editor.replaceChildren();
+    const choices = node(editor, "select");
+    choices.setAttribute("aria-label", "新按钮的动作");
+    for (const cmd of registry.values()) {
+      if (cmd.builtIn && cmd.allowReference) node(choices, "option", cmd.name).value = cmd.id;
+    }
+    button(editor, "新增按钮", () => edit(null, registry.get(choices.value)));
+    button(editor, "新增高级 JS", () => editScript());
+    for (const cmd of registry.values()) {
+      const action = cmd.kind === "action" ? registry.get(cmd.actionId) : cmd;
+      const row = node(editor, "div");
+      row.className = "row";
+      button(row, "编辑 " + (cmd.name || action.name || cmd.id), () =>
+        cmd.kind === "script" ? editScript(cmd) : edit(cmd, action));
+      if (cmd.builtIn) button(row, cmd.enabled ? "隐藏" : "显示", () =>
+        change({ id:cmd.id, kind:"builtin", name:cmd.name, enabled:!cmd.enabled }));
+      else button(row, "删除", () => change(cmd, true));
+    }
+  }
+  function open() {
+    render();
+    dialog.showModal();
+    search.focus();
+  }
+  let start, dragged;
+  orb.onpointerdown = e => {
+    if (!e.isPrimary || e.button !== 0) return;
+    const rect = orb.getBoundingClientRect();
+    start = { x:e.clientX, y:e.clientY, left:rect.left, top:rect.top };
+    dragged = false;
+    orb.setPointerCapture(e.pointerId);
+  };
+  orb.onpointermove = e => {
+    if (!start || !e.isPrimary) return;
+    const dx = e.clientX - start.x, dy = e.clientY - start.y;
+    if (!dragged && Math.hypot(dx,dy) < 5) return;
+    dragged = true;
+    orb.style.left = Math.max(0, Math.min(innerWidth-orb.offsetWidth, start.left+dx)) + "px";
+    orb.style.top = Math.max(0, Math.min(innerHeight-orb.offsetHeight, start.top+dy)) + "px";
+  };
+  orb.onlostpointercapture = () => { start = null; };
+  orb.onclick = e => { if (!dragged || !e.detail) open(); };
+  q("#close").onclick = () => dialog.close();
+  search.oninput = render;
+  function view(name, populate) {
+    editor.hidden = editor.dataset.view === name && !editor.hidden;
+    editor.dataset.view = name;
+    if (!editor.hidden) populate();
+  }
+  q("#manage").onclick = () => view("manage", manage);
+  q("#settings").onclick = () => view("settings", () =>
+    showSettings(editor, store, { node, button, refresh, status }).catch(error => status(error.message)));
+  q("#terminal").onclick = () => view("terminal", () => {
+    editor.replaceChildren();
+    const input = node(node(editor, "label", "命令 ID 或 eval: JavaScript"), "textarea");
+    input.placeholder = "media:rate";
+    const world = chooseWorld(editor, node);
+    button(editor, "运行命令", () => run(parseLine(input.value, world.value)));
+    input.focus();
+  });
+  q("#pick").onclick = () => {
+    dialog.close();
+    orb.hidden = true;
+    pick(host, q("#box"), q("#cancel"), () => { orb.hidden = false; open(); });
+  };
+  document.addEventListener("fullscreenchange", () => {
+    const full = document.fullscreenElement;
+    const parent = full && !full.matches("video,iframe") ? full : document.body;
+    if (parent.contains(host) && (full || host.parentNode === parent)) return;
+    const reopen = dialog.open;
+    q("#confirm")?.close();
+    if (reopen) dialog.close();
+    parent.append(host);
+    if (reopen) open();
+  });
+}
