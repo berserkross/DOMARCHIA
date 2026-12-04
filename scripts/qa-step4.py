@@ -29,6 +29,7 @@ MANAGERS = ("tampermonkey", "violentmonkey", "scriptcat")
 INSTALL_TIMEOUT = 30
 PAGE_TIMEOUT = 30
 POLL_INTERVAL = 0.2
+CONFIRM_WAIT = 12
 SC_HEADFUL = os.environ.get("DOMARCHIA_SC_HEADFUL", "").lower() in {"1", "true", "yes"}
 FIXTURE = """<!doctype html>
 <meta charset="utf-8">
@@ -97,6 +98,15 @@ class Tee:
 
 def now():
     return time.strftime("%Y-%m-%dT%H:%M:%S%z")
+
+
+def say(*parts):
+    """print() that survives a GBK console when labels carry non-ASCII glyphs."""
+    text = " ".join(str(part) for part in parts)
+    try:
+        print(text)
+    except UnicodeEncodeError:
+        print(text.encode("ascii", "backslashreplace").decode("ascii"))
 
 
 def json_text(value):
@@ -179,6 +189,7 @@ def visible_buttons(driver):
                     "tag": element.tag_name,
                     "text": (element.text or "").strip()[:200],
                     "id": element.get_attribute("id") or "",
+                    "enabled": element.is_enabled(),
                 }
             )
         except WebDriverException:
@@ -291,53 +302,147 @@ def contains_install_marker(storage):
     return bool(re.search(r"DOMARCHIA|domarchia\\.user\\.js|// ==UserScript==", marker, re.I))
 
 
-def click_install_controls(driver):
-    for handle in safe_handles(driver):
-        try:
-            driver.switch_to.window(handle)
-            page_url = safe_url(driver)
-            if not page_url.startswith("moz-extension:"):
-                continue
-            if not re.search(r"ask|install|confirm", page_url, re.I):
-                continue
-            controls = driver.find_elements(
-                By.CSS_SELECTOR,
-                "button,input[type=button],input[type=submit],a[role=button],[role=button]",
-            )
-            for control in controls:
-                try:
-                    label = " ".join(
-                        part
-                        for part in (
-                            control.text,
-                            control.get_attribute("value"),
-                            control.get_attribute("aria-label"),
-                            control.get_attribute("title"),
-                        )
-                        if part
-                    ).strip()
-                    if (
-                        control.is_displayed()
-                        and control.is_enabled()
-                        and re.search(
-                            r"install|confirm|reinstall|update|allow|enable|add|安装|确认|允许|启用|添加",
-                            label,
-                            re.I,
-                        )
-                    ):
-                        control.click()
-                        print("INSTALL_CONTROL_CLICKED", safe_url(driver), label[:120])
-                        return True
-                except WebDriverException:
+def page_digest(driver):
+    try:
+        return driver.execute_script(
+            """
+            const body = document.body;
+            return {
+              ready: document.readyState,
+              title: document.title,
+              url: location.href,
+              bodyText: (body ? body.innerText : "").slice(0, 300),
+              htmlLength: document.documentElement.outerHTML.length,
+              buttons: Array.from(document.querySelectorAll("button")).map(node => ({
+                id: node.id,
+                text: (node.textContent || "").trim().slice(0, 60),
+                disabled: !!node.disabled,
+                visible: !!(node.offsetWidth || node.offsetHeight),
+              })),
+            };
+            """
+        )
+    except WebDriverException as exc:
+        return {"error": repr(exc)}
+
+
+def click_install_controls(driver, result=None):
+    """Confirm a userscript install on the manager's extension page.
+
+    Violentmonkey and ScriptCat both render their confirm UI with JavaScript and
+    only enable the primary button after the script payload is parsed, so a
+    single snapshot-and-click misses it. Wait for the control, then click it.
+    """
+    deadline = time.monotonic() + CONFIRM_WAIT
+    digests = {}
+    while time.monotonic() < deadline:
+        for handle in safe_handles(driver):
+            try:
+                driver.switch_to.window(handle)
+                page_url = safe_url(driver)
+                if not page_url.startswith("moz-extension:"):
                     continue
-        except WebDriverException:
-            continue
+                if not re.search(r"confirm|ask|install", page_url, re.I):
+                    continue
+
+                for control_id in ("confirm", "install"):
+                    found = driver.find_elements(By.ID, control_id)
+                    if not found:
+                        continue
+                    button = found[0]
+                    try:
+                        if button.is_enabled():
+                            button.click()
+                            say("CONFIRM_CLICKED", page_url, "#" + control_id)
+                            return True
+                    except WebDriverException:
+                        try:
+                            driver.execute_script("arguments[0].click();", button)
+                            say("CONFIRM_CLICKED_JS", page_url, "#" + control_id)
+                            return True
+                        except WebDriverException:
+                            pass
+
+                controls = driver.find_elements(
+                    By.CSS_SELECTOR,
+                    "button,input[type=button],input[type=submit],a[role=button],[role=button]",
+                )
+                for control in controls:
+                    try:
+                        label = " ".join(
+                            part
+                            for part in (
+                                control.text,
+                                control.get_attribute("value"),
+                                control.get_attribute("aria-label"),
+                                control.get_attribute("title"),
+                            )
+                            if part
+                        ).strip()
+                        if not (
+                            control.is_displayed()
+                            and control.is_enabled()
+                            and re.search(
+                                r"install|confirm|reinstall|update|allow|enable|add|安装|确认|允许|启用|添加",
+                                label,
+                                re.I,
+                            )
+                        ):
+                            continue
+                        control.click()
+                        say("INSTALL_CONTROL_CLICKED", page_url, label[:120])
+                        return True
+                    except WebDriverException:
+                        continue
+
+                if page_url not in digests:
+                    digests[page_url] = page_digest(driver)
+            except WebDriverException:
+                continue
+        time.sleep(POLL_INTERVAL)
+
+    if result is not None and digests:
+        result["confirm_probe"] = list(digests.values())[:4]
+        say("CONFIRM_PROBE", json_text(list(digests.values())[:4])[:600])
     return False
+
+
+def probe_test_page(driver):
+    """True when the userscript mounts on the fixture page.
+
+    Tampermonkey keeps installed scripts in IndexedDB rather than
+    storage.local, so the storage marker is not a reliable signal for it. The
+    userscript mounting on the test page is the real acceptance condition.
+    """
+    original = None
+    try:
+        original = driver.current_window_handle
+    except WebDriverException:
+        pass
+    try:
+        driver.switch_to.new_window("tab")
+        driver.get(TEST_URL)
+        deadline = time.monotonic() + 8
+        while time.monotonic() < deadline:
+            if find_root(driver) is not None:
+                return True
+            time.sleep(POLL_INTERVAL)
+        return False
+    except WebDriverException:
+        return False
+    finally:
+        try:
+            driver.close()
+            if original:
+                driver.switch_to.window(original)
+        except WebDriverException:
+            pass
 
 
 def poll_installation(driver, result):
     deadline = time.monotonic() + INSTALL_TIMEOUT
     observations = []
+    next_behavior_check = time.monotonic() + 8
     while time.monotonic() < deadline:
         for handle in safe_handles(driver):
             storage = extension_storage(driver, handle)
@@ -355,7 +460,17 @@ def poll_installation(driver, result):
                         "storage_keys": sorted(str(key) for key in storage.get("data", {}).keys()),
                     }
                     return True
-        click_install_controls(driver)
+        click_install_controls(driver, result)
+        if time.monotonic() >= next_behavior_check:
+            next_behavior_check = time.monotonic() + 8
+            if probe_test_page(driver):
+                result["installation"] = {
+                    "status": "installed-behavior-probe",
+                    "detected_by": "userscript mounted on fixture page",
+                    "storage_observations": observations[-5:],
+                }
+                print("INSTALL_DETECTED_BEHAVIOR", result["manager"])
+                return True
         time.sleep(POLL_INTERVAL)
 
     result["installation"] = {
@@ -365,17 +480,40 @@ def poll_installation(driver, result):
     return False
 
 
+def extension_origin(driver):
+    """Return the profile-specific moz-extension origin, e.g. moz-extension://<uuid>.
+
+    Firefox maps an add-on to a random per-profile UUID, so the manifest id
+    (e.g. {aecec67f-...}) cannot be used to build extension page URLs.
+    """
+    for handle in safe_handles(driver):
+        try:
+            driver.switch_to.window(handle)
+            url = safe_url(driver)
+        except WebDriverException:
+            continue
+        match = re.match(r"(moz-extension://[^/]+)", url)
+        if match:
+            return match.group(1)
+    return None
+
+
 def open_storage_probe(driver, manager, addon_id):
     probe_paths = {
         "tampermonkey": "options.html",
+        "violentmonkey": "options/index.html#settings",
         "scriptcat": "src/options.html",
     }
     path = probe_paths.get(manager)
     if not path:
         return
+    origin = extension_origin(driver)
+    if not origin:
+        print("STORAGE_PROBE_SKIPPED", manager, "no extension tab to derive origin from")
+        return
     try:
         driver.switch_to.new_window("tab")
-        driver.get("moz-extension://%s/%s" % (addon_id, path))
+        driver.get("%s/%s" % (origin, path))
         print("STORAGE_PROBE", safe_url(driver))
     except WebDriverException as exc:
         print("STORAGE_PROBE_ERROR", manager, repr(exc))
@@ -457,6 +595,57 @@ def click_permission_controls(driver):
     return clicked
 
 
+def request_optional_permissions(driver):
+    """Ask Firefox for ScriptCat's optional permissions through a trusted click.
+
+    Firefox only accepts permissions.request() from a user input handler, and
+    it refuses to bundle userScripts with any other permission, so one throwaway
+    button is clicked per permission.
+    """
+    script = """
+    const api = globalThis.browser || globalThis.chrome;
+    window.__qaGranted = null;
+    for (const node of document.querySelectorAll("button")) {
+      const text = (node.textContent || "").trim();
+      if (text === "Maybe later" || text === "Close") node.click();
+    }
+    const button = document.createElement("button");
+    button.id = "qa-grant-permissions";
+    button.textContent = "qa-grant";
+    button.style.cssText = "position:fixed;left:8px;top:8px;z-index:2147483647";
+    button.onclick = async () => {
+      const out = {};
+      try {
+        out.userScripts = await api.permissions.request({permissions: ["userScripts"]});
+        out.webRequestBlocking = await api.permissions.request({permissions: ["webRequestBlocking"]});
+      } catch (error) {
+        out.error = String(error);
+      }
+      window.__qaGranted = out;
+    };
+    document.body.appendChild(button);
+    return true;
+    """
+    try:
+        driver.execute_script(script)
+        time.sleep(1)
+        driver.find_element(By.ID, "qa-grant-permissions").click()
+    except WebDriverException as exc:
+        print("PERMISSION_REQUEST_ERROR", repr(exc))
+        return False
+    time.sleep(6)
+
+    origin = extension_origin(driver)
+    if origin:
+        try:
+            driver.switch_to.new_window("tab")
+            driver.get(origin + "/src/options.html")
+            time.sleep(2)
+        except WebDriverException as exc:
+            print("PERMISSION_VERIFY_PAGE_ERROR", repr(exc))
+    return True
+
+
 def grant_scriptcat_permissions(driver, addon_id, result):
     states = []
     for handle in safe_handles(driver):
@@ -478,7 +667,11 @@ def grant_scriptcat_permissions(driver, addon_id, result):
         }
         return False
 
-    options_url = "moz-extension://%s/src/options.html" % addon_id
+    origin = extension_origin(driver)
+    if not origin:
+        result["permission"] = {"status": "failed", "reason": "no extension origin found", "states": states}
+        return False
+    options_url = origin + "/src/options.html"
     try:
         driver.switch_to.new_window("tab")
         driver.get(options_url)
@@ -491,6 +684,7 @@ def grant_scriptcat_permissions(driver, addon_id, result):
         "ScriptCat permission page opened. Complete the userScripts and "
         "webRequestBlocking authorization if Firefox shows a prompt."
     )
+    request_optional_permissions(driver)
     clicked = click_permission_controls(driver)
     print("PERMISSION_CONTROLS_CLICKED", clicked)
 
@@ -500,7 +694,7 @@ def grant_scriptcat_permissions(driver, addon_id, result):
             states.append(state)
 
     granted = any(state.get("permissions") and state.get("userScripts") for state in states)
-    if not granted:
+    if not granted and sys.stdin and sys.stdin.isatty():
         try:
             input("完成 ScriptCat 授权后按 Enter 继续：")
         except EOFError:
@@ -533,6 +727,10 @@ def make_driver(manager, profile):
         "TEMP": str(HARNESS / "runtime"),
         "TMPDIR": str(HARNESS / "runtime"),
         "MOZ_CRASHREPORTER_DISABLE": "1",
+        # Firefox 150+ runs moz-extension documents as privileged browsing
+        # contexts; without this Marionette rejects every command on them with
+        # "does not support browsing contexts in privileged scope".
+        "MOZ_REMOTE_ALLOW_SYSTEM_ACCESS": "1",
     }
     (HARNESS / "runtime").mkdir(exist_ok=True)
 
@@ -569,7 +767,9 @@ def make_driver(manager, profile):
 
 def find_root(driver):
     try:
-        hosts = driver.find_elements(By.CSS_SELECTOR, "body > div")
+        # The panel host lives under <body> normally, but the userscript re-mounts
+        # it inside the fullscreen element while fullscreen is active.
+        hosts = driver.find_elements(By.CSS_SELECTOR, "body > div, #player > div")
     except WebDriverException:
         return None
     for host in hosts:
@@ -771,7 +971,8 @@ def run_manager(manager):
                 except AttributeError:
                     geckodriver_pid = None
 
-                addon_id = driver.install_web_extension(str(extension), permanent=True)
+                addon = driver.install_web_extension(str(extension), permanent=True)
+                addon_id = str(getattr(addon, "id", addon))
                 result["extension_id"] = addon_id
                 print("EXTENSION_INSTALLED", addon_id)
                 open_storage_probe(driver, manager, addon_id)
