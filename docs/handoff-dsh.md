@@ -20,6 +20,7 @@
 | 打标签、建 Release | **维护者** | DSH 无此授权 |
 | 修改本机系统设置 | 禁止 | 含关闭 ToDesk、改防火墙、改全局环境变量 |
 | 修改 `.github/workflows/` | 单独提交 + 说明 | 不得为了让红变绿而放宽检查；CI 是闸门，不是障碍 |
+| 本文档的边界条款 | **出发方** | 当前出发方是 CC；DSH 可改事实性描述（路径、版本、命令），边界与升降级条款需出发方批准 |
 
 一句话：**DSH 有权写代码，无权宣判"通过"，无权发版。**
 
@@ -33,6 +34,8 @@ CI（GitHub Actions）是唯一自动闸门：构建、产物一致性、文档�
 4. 提交信息沿用现有风格：`type(scope): 中文主题`，正文写根因与影响。
 5. 推送到 `main`。CI 失败就修到绿，不要在红的状态上叠加提交。
 6. 需要验收时，向维护者交付一句话结论：改了什么、影响哪些行为、建议重点看哪几项。
+
+**验收节奏**：凡是影响行为的改动（`src/` 或产物变了）都要在交付前请维护者跑一次真机验收；纯文档、构建配置、注释这类不影响行为的改动不需要。宁可按改动性质判断，不要按提交大小判断。
 
 **版本号只由维护者在发版时改**。DSH 不得自行修改 `scripts/header.txt` 的 `@version`、`package.json` 的 `version`、README 标题里的版本号——这三处由 `check:docs` 强制一致，改动会让 CI 直接失败。
 
@@ -52,8 +55,9 @@ CI（GitHub Actions）是唯一自动闸门：构建、产物一致性、文档�
 
 - 仓库：`E:\Users\Ibash\Documents\ChatGPT\DOMARCHIA`，默认分支 `main`。
 - 验收资产在 `tmp/20261203-step4/`（已被 git 忽略，不入库）：Firefox 163.0a1 Nightly（build 20261202095609）、geckodriver 0.36.0、Tampermonkey 5.5.0、Violentmonkey 2.50.0、ScriptCat 1.5.2 的 XPI。
-- 运行验收：`python scripts/qa-step4.py`（三种管理器），或指定其一。无头可跑；`DOMARCHIA_HEADFUL=1` 用有头窗口。
-- 目录丢失后重建：`tmp/20261203-step4/fetch.py` 负责下载浏览器、驱动与扩展，按参数选择组件，版本与校验和写在脚本里。
+- 运行验收：`python scripts/qa-step4.py`（三种管理器），或指定其一。无头可跑；`DOMARCHIA_HEADFUL=1` 用有头窗口。摘要见 `tmp/20261203-step4/summary.md`，也可 `python scripts/qa-step4.py --summary` 重出。
+- 资产版本冻结在 `scripts/qa-assets.lock.json`（Firefox 163.0a1 build 20261202095609、geckodriver 0.36.0、Tampermonkey 5.5.0、Violentmonkey 2.50.0、ScriptCat 1.5.2），每项带 sha256。重建：`python scripts/fetch-qa-assets.py`；只校验：`python scripts/fetch-qa-assets.py --verify`。不要用 latest，浏览器升级会让 `about:addons` 的 DOM 变。
+- Node 基线 22（见 `.nvmrc`），与 CI 一致；本机 24 也能跑，但以 22 为准。
 
 ## 5. 已知缺口（下一阶段候选）
 
