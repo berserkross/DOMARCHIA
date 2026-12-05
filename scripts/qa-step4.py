@@ -537,8 +537,12 @@ def extension_permission_state(driver, handle):
                   done({available: false, reason: "browser-api-unavailable"});
                   return;
                 }
+                // ScriptCat also lists webRequestBlocking as optional, but
+                // Firefox only exposes it to privileged extensions, so it can
+                // never become true. What the userscript needs is the
+                // userScripts API plus the <all_urls> host grant.
                 const contains = api.permissions?.contains
-                  ? await api.permissions.contains({permissions: ["userScripts", "webRequestBlocking"]})
+                  ? await api.permissions.contains({permissions: ["userScripts"], origins: ["<all_urls>"]})
                   : false;
                 done({
                   available: true,
@@ -651,6 +655,121 @@ def request_optional_permissions(driver):
     return True
 
 
+ADDONS_OPEN_CARD = """
+const cards = [];
+function collect(node) {
+  if (!node) return;
+  if (node.tagName && node.tagName.toLowerCase() === "addon-card") cards.push(node);
+  if (node.shadowRoot) collect(node.shadowRoot);
+  for (const child of node.children || []) collect(child);
+}
+collect(document.documentElement);
+return cards.find(card => (card.getAttribute("addon-id") || "").includes(arguments[0])) || null;
+"""
+
+ADDONS_TOGGLE = """
+const deck = document.querySelector("#details-deck");
+if (!deck) return {ok: false, reason: "no-deck"};
+const panel = deck.querySelector('[name="permissions"]');
+if (!panel) return {ok: false, reason: "no-panel"};
+const toggles = [];
+function walk(node) {
+  if (!node) return;
+  if (node.tagName && node.tagName.toLowerCase() === "moz-toggle") toggles.push(node);
+  if (node.shadowRoot) walk(node.shadowRoot);
+  for (const child of node.children || []) walk(child);
+}
+walk(panel);
+const toggle = toggles.find(item => item.getAttribute("permission-key") === arguments[0]);
+if (!toggle) return {ok: false, reason: "no-toggle", keys: toggles.map(item => item.getAttribute("permission-key"))};
+const on = toggle.getAttribute("pressed") === "" || toggle.getAttribute("pressed") === "true";
+if (on) return {ok: true, already: true};
+const button = toggle.shadowRoot && toggle.shadowRoot.querySelector("#input, button.toggle-button");
+if (!button) return {ok: false, reason: "no-inner-button"};
+button.click();
+return {ok: true, clicked: true};
+"""
+
+
+def grant_scriptcat_via_addons(driver, addon_id, result):
+    """Grant userScripts + <all_urls> the way a user would: about:addons toggles.
+
+    Firefox exposes ScriptCat's optional permissions as moz-toggle controls in
+    the add-on's Permissions tab. Toggling them there writes the permission
+    store directly, so no user-gesture doorhanger is involved.
+    """
+    origin_handle = None
+    try:
+        origin_handle = driver.current_window_handle
+    except WebDriverException:
+        pass
+    steps = []
+    try:
+        driver.switch_to.new_window("tab")
+        driver.get("about:addons")
+        wait_until(driver, lambda: len(driver.find_elements(By.CSS_SELECTOR, "#category-extension")) > 0, 15, "addons-category")
+        driver.find_element(By.CSS_SELECTOR, "#category-extension").click()
+        time.sleep(1.5)
+        card = driver.execute_script(ADDONS_OPEN_CARD, addon_id.strip("{}"))
+        if card is None:
+            steps.append({"step": "card", "ok": False})
+            result["permission"] = {"status": "failed", "reason": "addon card not found", "steps": steps}
+            return False
+        card.click()
+        time.sleep(1.5)
+        driver.execute_script(
+            """
+            const deck = document.querySelector("#details-deck");
+            const button = document.querySelector("#details-deck-button-permissions");
+            if (button) button.click();
+            if (deck) deck.selectedViewName = "permissions";
+            """
+        )
+        time.sleep(1.5)
+        for key in ("userScripts", "<all_urls>"):
+            outcome = driver.execute_script(ADDONS_TOGGLE, key)
+            steps.append({"step": key, **outcome})
+            time.sleep(2.5)
+        final = driver.execute_script(
+            """
+            const toggles = [];
+            const deck = document.querySelector("#details-deck");
+            const panel = deck && deck.querySelector('[name="permissions"]');
+            if (panel) {
+              (function walk(node) {
+                if (!node) return;
+                if (node.tagName && node.tagName.toLowerCase() === "moz-toggle") {
+                  toggles.push({
+                    key: node.getAttribute("permission-key"),
+                    on: node.getAttribute("pressed") === "" || node.getAttribute("pressed") === "true",
+                  });
+                }
+                if (node.shadowRoot) walk(node.shadowRoot);
+                for (const child of node.children || []) walk(child);
+              })(panel);
+            }
+            return toggles;
+            """
+        )
+        steps.append({"step": "state", "toggles": final})
+        granted = all(
+            entry.get("on") for entry in final if entry.get("key") in {"userScripts", "<all_urls>"}
+        ) and len([e for e in final if e.get("key") in {"userScripts", "<all_urls>"}]) == 2
+        result.setdefault("permission", {})["addons_flow"] = {"granted": granted, "steps": steps}
+        print("ADDONS_GRANT", json.dumps({"granted": granted, "steps": steps}, ensure_ascii=True)[:600])
+        return granted
+    except WebDriverException as exc:
+        result.setdefault("permission", {})["addons_flow"] = {"granted": False, "error": repr(exc), "steps": steps}
+        print("ADDONS_GRANT_ERROR", repr(exc))
+        return False
+    finally:
+        try:
+            if origin_handle:
+                driver.switch_to.window(origin_handle)
+        except WebDriverException:
+            pass
+
+
 def grant_scriptcat_permissions(driver, addon_id, result):
     states = []
     for handle in safe_handles(driver):
@@ -660,6 +779,19 @@ def grant_scriptcat_permissions(driver, addon_id, result):
             if state.get("permissions") and state.get("userScripts"):
                 result["permission"] = {"status": "granted", "states": states}
                 return True
+
+    if grant_scriptcat_via_addons(driver, addon_id, result):
+        for handle in safe_handles(driver):
+            state = extension_permission_state(driver, handle)
+            if state.get("available"):
+                states.append(state)
+        result["permission"] = {
+            "status": "granted",
+            "via": "about:addons",
+            "states": states[-10:],
+            **({"addons_flow": result["permission"]["addons_flow"]} if "addons_flow" in result.get("permission", {}) else {}),
+        }
+        return True
 
     if not SC_HEADFUL:
         result["permission"] = {
@@ -735,6 +867,20 @@ def grant_scriptcat_permissions(driver, addon_id, result):
         "controls_clicked": clicked,
     }
     return granted
+
+
+def reusable_addon_id(profile):
+    """Id of the single app-profile add-on already installed in a reused profile."""
+    try:
+        data = json.loads((Path(profile) / "extensions.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    ids = [
+        str(addon.get("id"))
+        for addon in data.get("addons", [])
+        if addon.get("location") == "app-profile" and addon.get("id")
+    ]
+    return ids[0] if len(ids) == 1 else None
 
 
 def make_driver(manager, profile):
@@ -986,7 +1132,14 @@ def run_manager(manager):
         stream = Tee(sys.__stdout__, output)
         with contextlib.redirect_stdout(stream), contextlib.redirect_stderr(stream):
             try:
-                profile = Path(tempfile.mkdtemp(prefix="profile-%s-" % manager, dir=str(HARNESS)))
+                # A pre-granted profile (e.g. ScriptCat's optional permissions
+                # already authorized by hand) can be reused instead of a tempdir.
+                reusable = os.environ.get("DOMARCHIA_PROFILE_DIR")
+                if reusable:
+                    profile = Path(reusable)
+                    profile.mkdir(parents=True, exist_ok=True)
+                else:
+                    profile = Path(tempfile.mkdtemp(prefix="profile-%s-" % manager, dir=str(HARNESS)))
                 result["profile"] = str(profile)
                 driver, service, extension = make_driver(manager, profile)
 
@@ -999,8 +1152,17 @@ def run_manager(manager):
                 except AttributeError:
                     geckodriver_pid = None
 
-                addon = driver.install_web_extension(str(extension), permanent=True)
-                addon_id = str(getattr(addon, "id", addon))
+                addon_id = reusable_addon_id(profile) if reusable else None
+                if addon_id:
+                    print("EXTENSION_PREINSTALLED", addon_id)
+                else:
+                    try:
+                        addon = driver.install_web_extension(str(extension), permanent=True)
+                        addon_id = str(getattr(addon, "id", addon))
+                    except WebDriverException:
+                        addon_id = reusable_addon_id(profile) if reusable else None
+                        if not addon_id:
+                            raise
                 result["extension_id"] = addon_id
                 print("EXTENSION_INSTALLED", addon_id)
                 open_storage_probe(driver, manager, addon_id)
