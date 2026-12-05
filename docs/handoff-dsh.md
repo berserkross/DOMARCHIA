@@ -1,0 +1,70 @@
+# DSH 维护交接 · 授权边界与工作流
+
+2026-12-05 · 自 v0.1.0 封版起生效。适用于 DOMARCHIA 的后续开发。
+
+## 1. 边界
+
+| 事项 | 归属 | 说明 |
+|---|---|---|
+| 代码、文档、构建脚本 | **DSH** | 可直接提交并推送到 `main` |
+| 构建与 Node 测试 | **DSH** | `pnpm build`、`pnpm check:dist`、`pnpm check:docs`、`node --test` |
+| 真机验收 | **维护者** | 由维护者在本机运行 `scripts/qa-step4.py`，结果为准 |
+| 打标签、建 Release | **维护者** | DSH 无此授权 |
+| 修改本机系统设置 | 禁止 | 含关闭 ToDesk、改防火墙、改全局环境变量 |
+
+一句话：**DSH 有权写代码，无权宣判"通过"，无权发版。**
+
+CI（GitHub Actions）是唯一自动闸门：构建、产物一致性、文档一致性、8 项 Node 测试。CI 绿不等于验收通过——真机行为只由 `qa-step4.py` 判定。
+
+## 2. 工作流
+
+1. 改行为前先改文档：在 `ADR/` 新增或修订一份决策记录，说明取舍与被否方案。
+2. 改 `src/`，跑 `pnpm build` 生成 `dist/domarchia.user.js`。
+3. 依次跑四项，全绿才提交：`pnpm build` → `pnpm check:dist` → `pnpm check:docs` → `node --test`。
+4. 提交信息沿用现有风格：`type(scope): 中文主题`，正文写根因与影响。
+5. 推送到 `main`。CI 失败就修到绿，不要在红的状态上叠加提交。
+6. 需要验收时，向维护者交付一句话结论：改了什么、影响哪些行为、建议重点看哪几项。
+
+**版本号只由维护者在发版时改**。DSH 不得自行修改 `scripts/header.txt` 的 `@version`、`package.json` 的 `version`、README 标题里的版本号——这三处由 `check:docs` 强制一致，改动会让 CI 直接失败。
+
+## 3. 不可推导的结论（读文档才知道，读代码看不出来）
+
+这些是历次失败换来的，不要重新试错：
+
+1. **ScriptCat 的可选权限**：`userScripts` 与 `<all_urls>` 是 `optional_permissions`，`permissions.request` 受用户手势门控，自动化下必然失败；有效路径是 `about:addons` → ScriptCat →「权限与数据」页签里的 `moz-toggle`。权限真身落在 profile 的 `extension-store-permissions/data.safe.bin`，改 `extensions.json` 无效。
+2. **`webRequestBlocking` 在 Firefox 只对特权扩展开放**，永远不可能授权。任何判据都不要包含它；当前判据是 `permissions.contains({permissions: ["userScripts"], origins: ["<all_urls>"]})`。
+3. **`moz-extension://` 页面是特权浏览上下文**：不加 `MOZ_REMOTE_ALLOW_SYSTEM_ACCESS=1`，Marionette 对扩展页的每条命令都会报 `does not support browsing contexts in privileged scope`。同时给 geckodriver 传 `--allow-system-access`。
+4. **扩展 origin 每 profile 随机**：不能用 manifest id 拼 URL，必须从已打开的扩展标签页取 `moz-extension://<uuid>`（见 `extension_origin()`）。
+5. **Tampermonkey 把脚本存 IndexedDB**，不在 `storage.local`；安装成功的判据是"脚本能在测试页挂载"，不是"存储里有标记"。
+6. **权限集变化会重启扩展并销毁其页面**（`NoSuchWindowException`），授权后要重新打开扩展页再回读。
+7. **全屏时面板重挂到 `#player` 下**，宿主选择器必须同时覆盖 `body > div` 与 `#player > div`。
+
+## 4. 本机环境
+
+- 仓库：`E:\Users\Ibash\Documents\ChatGPT\DOMARCHIA`，默认分支 `main`。
+- 验收资产在 `tmp/20261203-step4/`（已被 git 忽略，不入库）：Firefox 163.0a1 Nightly（build 20261202095609）、geckodriver 0.36.0、Tampermonkey 5.5.0、Violentmonkey 2.50.0、ScriptCat 1.5.2 的 XPI。
+- 运行验收：`python scripts/qa-step4.py`（三种管理器），或指定其一。无头可跑；`DOMARCHIA_HEADFUL=1` 用有头窗口。
+- 目录丢失后重建：`tmp/20261203-step4/fetch.py` 负责下载浏览器、驱动与扩展，按参数选择组件，版本与校验和写在脚本里。
+
+## 5. 已知缺口（下一阶段候选）
+
+1. **iframe 内的媒体控制**未实现——跨域 iframe 的音视频目前打不到。
+2. **Chromium 系与 Safari 未实测**，兼容表里如实标注"未实测"，不要改成"支持"。
+3. **`qa-step4.py` 未接入 CI**：它需要真实浏览器与扩展，跑在维护者本机。
+4. 黑名单是启动级，命中后页面内没有临时放行入口。
+
+## 6. 边界升降级条件
+
+边界可以调整，但要有触发条件，不靠感觉：
+
+- **可下放验收**的条件：`qa-step4.py` 在无人工介入下连续三个版本全绿，且失败案例都能被它自己复现。
+- **可下放发版**的条件：验收下放之后，再连续两个版本没有出现"CI 绿但真机失败"的情况。
+- **必须收回 coding 权**的条件：出现绕过 `check:docs`、私自改版本号、或把未验收产物描述为"已通过"。
+
+## 7. 接手第一步
+
+读这三份，再动手：
+
+1. `README.md`（用户视角：安装、排障、限制）
+2. `ADR/`（为什么这样设计，被否的方案是什么）
+3. `artifacts/20261203-step4/验收记录.md`（真机验收覆盖了什么、怎么复现）

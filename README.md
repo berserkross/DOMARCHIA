@@ -86,7 +86,7 @@ CI 与本地跑同样的四步，并额外执行 `pnpm check:docs`：README 里�
 
 GitHub 的语言统计按文件后缀判定，`dist/` 的产物与 `src/` 算同一种语言，不会被单独排除；仓库同时提交模块化源码与单文件产物，看实现请以 `src/` 为准。
 
-设计取舍与不变量记在 `ADR/` 下；命令的 JSON 格式见 [社区命令 JSON 草案](docs/community-commands.md)。
+设计取舍与不变量记在 `ADR/` 下；命令的 JSON 格式见 [社区命令 JSON 草案](docs/community-commands.md)；维护授权边界与交接清单见 [DSH 维护交接](docs/handoff-dsh.md)。
 
 ### 发布
 
