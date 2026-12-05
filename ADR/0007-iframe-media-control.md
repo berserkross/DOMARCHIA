@@ -1,12 +1,12 @@
 # ADR 0007 · iframe 媒体控制：顶层承诺与无界面 frame 代理
 
-2026-12-05 · 已采纳（v0.2 范围决策；实现与真机验收待排期）。本版按维护者组织的三路独立审查 + 三路交叉复核（28 条）修订。
+2026-12-05 · 已采纳（v0.2 范围决策；实现与真机验收待排期）。本版按维护者组织的三路独立审查 + 三路交叉复核（28 条）修订；同日复审落定五项：媒体列表/目标选择、referrer 黑名单提示、诊断显示 port/source、逐 frame 黑名单列入 v0.3、原生全屏沿用 ADR 0004。
 
 > 本 ADR 修订 ADR 0004 的 `@noframes` 条款：移除 `@noframes`，iframe 媒体控制改由无界面 frame 代理实现。ADR 0004 末尾已追加修订行。
 
 ## 决策摘要
 
-v0.2 同时支持同源与跨源 iframe 的媒体倍速。控制台仍只在顶层页面挂载；子 frame 只运行无界面代理，不读配置、不挂 UI、不写存储、不调 `GM.*`、不发网络请求。跨源消息优先用 `MessageChannel` 端口回复；端口不可用时才回退到 `event.source` 同一性，且必须先通过本文的探针。任何未验证的同一性都不当作已成立的认证边界。
+v0.2 同时支持同源与跨源 iframe 的媒体倍速，并提供媒体列表与按目标选择。控制台仍只在顶层页面挂载；子 frame 只运行无界面代理，不读配置、不挂 UI、不写存储、不调 `GM.*`、不发网络请求。跨源消息优先用 `MessageChannel` 端口回复；端口不可用时才回退到 `event.source` 同一性，且必须先通过本文的探针。任何未验证的同一性都不当作已成立的认证边界。媒体列表只返回最小元数据（类型、时长、暂停状态），不返回 URL、标题或 `src`；frame 可附带 `referrerOrigin` 供顶层做黑名单提示，提示不拦截。诊断区显示每个 frame 实际使用的 port/source 路径。逐 frame 黑名单列入 v0.3，v0.2 不做。
 
 ## 背景
 
@@ -15,6 +15,8 @@ v0.2 同时支持同源与跨源 iframe 的媒体倍速。控制台仍只在顶�
 - 当前 `src/main.js:8` 在 `window.top !== window.self` 时直接返回；`:12` 在加载配置之后才检查黑名单。`src/commands/builtin.js:15-20` 的 `media:rate` 只查询当前 `document` 的 `video,audio`。
 - v0.2 的目标是两者都解决：同源 iframe 可直达 DOM；跨源 iframe 受同源策略限制，必须让代码进入子 frame，或依赖站点自有播放器 API。后者不通用，前者需要一条消息协议。
 - README 现有措辞见 `README.md:5`、`:30`、`:49`、`:50`、`:52`；这些不是同义改写，而是语义修订，实现时必须逐行更新（见“接口与实现清单”）。
+- 现有 `media:rate` 只作用于当前 document，且没有目标选择；复审决定 v0.2 增加 `media:list` 与按 ID 选择目标，选择状态不持久化。
+- `document.referrer` 可读，但可能为空、被 referrer policy 裁剪或被页面伪造；只用作黑名单提示，不作拦截或安全边界。
 
 ## 承诺的解释（关键决策）
 
@@ -28,7 +30,7 @@ v0.2 同时支持同源与跨源 iframe 的媒体倍速。控制台仍只在顶�
 **本 ADR 采用 UI 层解释。** 理由：
 
 1. 现有文字约束的是“控制台”“挂载”，不是脚本执行；ADR 0004 把 iframe 控制留到 v0.2，若同时禁止 frame 执行，该计划自相矛盾。
-2. 代理能力压到最小：不挂 UI、不读写配置、不调用 `GM.*`、不发网络请求、不向页面暴露 API；只响应一条媒体倍速消息。
+2. 代理能力压到最小：不挂 UI、不读写配置、不调用 `GM.*`、不发网络请求、不向页面暴露 API；只响应媒体列表与倍速两类消息，列表只读最小元数据。
 3. 承诺的用户价值是“不会在每个 iframe 里冒出第二个控制台”，而不是“脚本绝不进入 iframe”。
 
 **代价**：脚本注入面扩大到所有 http/https 子 frame；README 必须从“只在顶层启动”改为“控制台只在顶层挂载，iframe 内只运行无界面代理”，并新增“黑名单不阻止已注入代理被页面脚本驱动”的说明。
@@ -66,7 +68,7 @@ v0.2 同时支持同源与跨源 iframe 的媒体倍速。控制台仍只在顶�
 
 | 状态 | 含义 | 是否算成功 |
 |---|---|---|
-| `ack` | 代理回复 `ok:true` 且 `count` 合法 | 是 |
+| `ack` | 代理回复 `ok:true`；`media:rate` 还需 `count`/`stale` 合法，`media:list` 还需 `items`/`referrerOrigin` 合法 | 是 |
 | `rejected` | 代理回复 `ok:false` + `code`；证明代理在运行并拒收 | 否 |
 | `no-agent` | **端口路径**：端口已转移，800ms 无回复；正常代理必须回复，故按“未注入/未运行”处理 | 否 |
 | `timeout` | **source 回退路径**：800ms 无回复；只能写“未响应”，不能推断“没脚本” | 否 |
@@ -85,11 +87,17 @@ v0.2 同时支持同源与跨源 iframe 的媒体倍速。控制台仍只在顶�
   - `send(frame, request, options)`：负责 `postMessage` / 端口转移 / 超时；
   - `collect(sources, send, timeoutMs, schedule)`：超时聚合的纯函数入口。
 - 顶层会话通过 `mountPanel(registry, store, session)` 注入；`execute` 增加可选 `context` 参数并传给 handler。handler 只读会话，不在 handler 内临时生成 nonce。
+- `media:list` 执行时：
+  1. 枚举顶层文档与同源子树的 `video,audio`，为每个元素分配当前文档生命周期内的 `m<n>` ID（WeakMap，不写 DOM），记录 `kind`、`durationSec`（取整）、`paused`；
+  2. 递归进入同源 iframe 的 `contentDocument`（深度上限 8，`visited` 记录 `Document`，跳过自身 ShadowRoot）；同源子树不再重复发消息；
+  3. 收集“经同源文档可达”的跨源 iframe 的 `contentWindow`，逐个发 `media:list`，收集最小元数据与 `referrerOrigin`；
+  4. 汇总为面板列表；跨源条目只显示“iframe N / 类型 / 时长 / 暂停”，不显示 URL、标题或 `src`。
 - `media:rate` 执行时：
-  1. 设置顶层文档内所有 `video,audio` 的 `playbackRate`；
-  2. 递归进入同源 iframe 的 `contentDocument`，设置其中的媒体（深度上限 8，`visited` 记录 `Document`，跳过自身 ShadowRoot）；
-  3. 收集“经同源文档可达”的跨源 iframe 的 `contentWindow`，逐个建立请求；
+  1. 没有 `targets` 时维持“全部应用”：顶层与同源子树直接设置 `playbackRate`，跨源 frame 发不带 `targets` 的请求；
+  2. 有 `targets` 时按 `(frame, id)` 分组：顶层/同源直接用 WeakMap 解析，跨源 frame 只收到本 frame 的 `targets` 数组；
+  3. 目标元素已移除或文档已导航时返回 `stale`，不把新元素当成旧目标；
   4. 聚合回复；没有跨源 source 时立即返回，不启动 800ms 计时器。
+- 选择状态只存在顶层会话内，导航/刷新后清空，不写存储；列表本身也不持久化。
 - 不向同源 frame 发消息，避免与直接 DOM 操作重复。
 - **范围选择**：v0.2 只保证第一层跨源 frame。跨源 `WindowProxy` 的 `frames` / `length` / 索引访问技术上可枚举，但 origin/URL 不可读，且把第一层 frame 当转发代理会扩大信任链；因此不覆盖“跨源 frame 内部的跨源子 frame”，这是范围选择，不是平台不可能。
 - **导航竞态**：命令执行时 frame 可能还是 `about:blank`（同源可达、0 个媒体），随后才导航到真实跨源文档；此时顶层会按同源扫描而漏掉它。v0.2 不保证“执行时正在导航或尚未注入”的 frame；不把 `about:blank` 的 0 个媒体计入成功数，结果中单列 `navigating`（可探测时）；不可探测时按路径记 `no-agent` 或 `timeout`。
@@ -101,7 +109,8 @@ v0.2 同时支持同源与跨源 iframe 的媒体倍速。控制台仍只在顶�
 - 只注册一个 `message` 监听；合法请求才处理，不合法静默丢弃，不抛错、不回错误详情。
 - 请求带转移端口且通过格式校验时，无论接受还是拒绝都必须用端口回一条（`ok:true`，或 `ok:false` + `code`）；不回则顶层记 `no-agent`。只有端口转移失败且 ①/② 探针通过时，顶层才发送无端口请求；frame 收到无端口请求时仍要求 `event.source === window.top`，不一致就丢弃。端口路径不把未验证的 `event.source` 当认证边界。
 - 只操作本 frame 文档及其同源子树中的 `video,audio`；不向跨源子 frame 转发。
-- 回复只含 `ok`、`count` 和固定错误码；不含 URL、页面内容、堆栈、配置。
+- `media:list` 返回最小列表与 `referrerOrigin`（只到 origin，不含 path/query）；`media:rate` 带 `targets` 时只操作 WeakMap 命中的元素，未知/已移除的 ID 计入 `stale`。
+- 回复只含 `ok`、`count`、`items`、`stale`、`referrerOrigin` 和固定错误码；不含 URL、标题、`src`、页面内容、堆栈、配置。
 - 不做轮询，不观察 DOM 变化，不持久化任何状态。
 
 ### 消息协议
@@ -109,24 +118,43 @@ v0.2 同时支持同源与跨源 iframe 的媒体倍速。控制台仍只在顶�
 请求（顶层 → frame）：
 
 ```js
-{
-  ns: "domarchia", v: 1, type: "media:rate",
-  nonce: "<32 hex>", rate: 2
-}
+{ ns: "domarchia", v: 1, type: "media:list", nonce: "<32 hex>" }
+{ ns: "domarchia", v: 1, type: "media:rate", nonce: "<32 hex>", rate: 2,
+  targets: ["m1", "m2"] }
 ```
 
-成功回复（frame → 顶层）：
+`targets` 可省略；省略表示本 frame 的全部媒体。
+
+列表成功回复（frame → 顶层）：
+
+```js
+{ ns: "domarchia", v: 1, type: "media:list:result",
+  nonce: "<同一个>", ok: true,
+  items: [{ id: "m1", kind: "video", durationSec: 93, paused: false }],
+  referrerOrigin: "https://example.com" }
+```
+
+速率成功回复（frame → 顶层）：
 
 ```js
 { ns: "domarchia", v: 1, type: "media:rate:result",
-  nonce: "<同一个>", ok: true, count: 3 }
+  nonce: "<同一个>", ok: true, count: 3, stale: 0 }
 ```
 
-失败回复（frame → 顶层）：
+列表失败回复：
 
 ```js
-{ ns: "domarchia", v: 1, type: "media:rate:result",
+{ ns: "domarchia", v: 1, type: "media:list:result",
   nonce: "<同一个>", ok: false, code: "unsupported" | "internal" | "identity",
+  items: [], referrerOrigin: "" }
+```
+
+速率失败回复：
+
+```js
+{ ns: "domarchia", v: 1, type: "media:rate:result",
+  nonce: "<同一个>", ok: false,
+  code: "unsupported" | "internal" | "identity" | "stale" | "bad-targets",
   count: 0 }
 ```
 
@@ -134,41 +162,54 @@ v0.2 同时支持同源与跨源 iframe 的媒体倍速。控制台仍只在顶�
 
 - 每个请求一枚 `nonce`；顶层 pending 表键为 `(frame WindowProxy, nonce)`；同一键只接受首条合法回复，迟到/重复回复丢弃。
 - 顶层发送用 `postMessage(request, "*")`：首条消息前不知道 frame origin；消息不含用户数据或配置。**默认**附带 `[port1]`；只有端口转移失败且三项探针全过时，才改走无端口的 source 回退。
-- frame 校验 `ns`、`v`、`type`、`nonce` 为 32 hex、`rate` 为 0.25–4 的有限数；不合法 **静默丢弃**，不做 clamp，不回错误。
+- frame 校验 `ns`、`v`、`type`、`nonce` 为 32 hex；`media:rate` 的 `rate` 为 0.25–4 的有限数；`targets` 若出现必须是最多 100 个 `/^m\d{1,6}$/` 的字符串，非法回 `bad-targets`，不操作；`media:list` 不带 `rate`/`targets`。其余不合法 **静默丢弃**，不做 clamp，不回错误。
 - 带端口：frame 用 `port.postMessage(reply)` 回复；顶层按 `port2` 关联，不依赖 `event.source`。端口路径下 800ms 无回复记 `no-agent`；source 路径无回复记 `timeout`，两者不混用。
 - 不带端口：frame 只接受 `event.source === window.top`；用 `event.source.postMessage(reply, event.origin)` 回复。`event.origin === "null"` 或 `postMessage` 抛错时，标记 `unsupported`，不声称成功。
-- 顶层校验回复的 `ns`、`v`、`type`、`nonce`、`ok`；`ok:true` 时 `count` 必须是 0–10000 的整数；`ok:false` 时 `code` 必须在固定枚举内、`count` 为 0；否则丢弃。
+- 顶层校验回复的 `ns`、`v`、`type`、`nonce`、`ok`：
+  - `media:list:result`：`items` 最多 1000 项；每项 `id` 匹配 `/^m\d{1,6}$/`、`kind` 为 `video|audio`、`durationSec` 为 0–86400 的整数、`paused` 为布尔；非法项丢弃。`referrerOrigin` 必须是 `""` 或合法 origin（`new URL` 可解析且无 path/query），否则置 `""`。`ok:false` 时 `items` 必须为空。
+  - `media:rate:result`：`ok:true` 时 `count`/`stale` 为 0–10000 的整数且 `count + stale <= 10000`；`ok:false` 时 `code` 在固定枚举内、`count` 为 0。否则丢弃。
 - **不变量**：控制台只在常规 http(s) 顶层挂载。若顶层 `location.origin === "null"`（例如响应头 CSP `sandbox`），不尝试跨源控制，只保留同源路径并报告 `unsupported`。
-- `nonce` 是关联 ID，不是秘密；`count` 是诊断信息，不是可信计数。embedding page 的脚本可以观察、伪造回复；协议不把 `nonce` 或 `count` 当安全证明。
+- `nonce` 是关联 ID，不是秘密；`count`、`items`、`stale`、`referrerOrigin` 都是展示/诊断数据，不是可信计数或安全证明。embedding page 的脚本可以观察、伪造回复；协议不把其中任何一项当安全证明。
 - 命令幂等：重复设置同一倍速无副作用。
 
 ### 命令语义
 
 - 只改 `playbackRate`，范围 0.25–4；不新增播放、暂停或音量命令。
-- `media:rate` 改为 async，结果一行中文：`已调整 N 个媒体元素；跨源 frame M 个已响应（A 成功 / E 错误），K 个未响应，U 个无法校验`。没有跨源 frame 时省略后半句。
-- `N` 含顶层、同源子树与 `ack` frame 的计数；`rejected`、`no-agent`、`timeout`、`unsupported`、`navigating` 中的媒体不计入 `N`。
+- `media:list` 改为 async：返回顶层、同源子树与跨源 frame 的最小媒体列表；面板按 frame 分组，显示类型、时长、暂停状态。跨源条目不显示 URL、标题或 `src`，只显示“iframe N”。
+- `media:rate` 改为 async：接受可选 `targets`；无 `targets` 时全部应用，有 `targets` 时只改选中项。目标已移除或文档已导航记为 `stale`，不算成功。
+- 结果一行中文：`已调整 N 个媒体元素；跨源 frame M 个已响应（A 成功 / E 错误），K 个未响应，U 个无法校验；路径：端口 X / 回退 Y / 不可用 Z`。没有跨源 frame 时省略跨源与路径段。
+- `N` 只计顶层、同源子树与 `ack` frame 中实际设置成功的选中媒体；`stale`、`rejected`、`no-agent`、`timeout`、`unsupported`、`navigating` 不计入。
 - `collect(sources, send, timeoutMs = 800, schedule = setTimeout)` 是纯函数：
-  - `sources` 为空立即返回 `{ acked: [], rejected: [], noAgents: [], timeouts: [], unsupported: [], navigating: [], mediaCount: 0 }`，不排计时器；
-  - `ok:false` 计入 `rejected`，不计入 `acked`；
-  - `count` 非整数、负数或大于 10000 时计入 `rejected`，`code: "bad-count"`，`count: 0`；
+  - `sources` 为空立即返回 `{ acked: [], rejected: [], noAgents: [], timeouts: [], unsupported: [], navigating: [], mediaCount: 0, stale: 0 }`，不排计时器；
+  - `ok:false` 且 `code:"stale"` 计入 `stale`，不增加 `mediaCount`；其余 `ok:false` 计入 `rejected`，不计入 `acked`；
+  - `count`/`stale` 非整数、负数、大于 10000，或两者之和大于 10000 时计入 `rejected`，`code: "bad-count"`，`count: 0`；
   - 端口路径无回复进 `noAgents`；source 路径无回复进 `timeouts`；两者不合并；
   - 同一 source 的重复回复丢弃；
   - `schedule` 可注入，测试不依赖真实 800ms。
-- 参数校验沿用现有 `number("倍速", 2, 0.25, 4)`；代理侧只做“合法或丢弃”，不做 clamp。
+- `collectList(sources, send, timeoutMs = 800, schedule = setTimeout)` 是纯函数：
+  - 空 `sources` 立即返回 `{ items: [], rejected: [], noAgents: [], timeouts: [], unsupported: [], navigating: [] }`；
+  - 拼接各 frame 的 `items` 并保留 source 引用；非法项丢弃，整条回复的 `items` 非法时计入 `rejected`；
+  - `ok:false` 计入 `rejected`；端口路径无回复进 `noAgents`，source 路径无回复进 `timeouts`，不合并；
+  - 同一 source 的重复回复丢弃；`schedule` 可注入。
+- referrer 提示：顶层把每个 `referrerOrigin` 与黑名单的 origin 集合比对；命中时在列表项加 `hint:"blacklist-referrer"` 徽标，只提示，不阻止选择或执行。路径 glob 不参与；`""` 或不可解析的 origin 不提示。
+- 参数校验沿用现有 `number("倍速", 2, 0.25, 4)`；`targets` 由面板选择产生，不进入通用参数输入；代理侧只做“合法或丢弃”，不做 clamp。
 
 ## 黑名单与启动
 
 - 顶层黑名单语义不变：命中则不创建会话、不生成 nonce、不注册跨源监听、不挂载面板。这个顺序必须放在 `isBlocked` 之后（`src/main.js:12`），不能提前到配置加载之前。
 - 子 frame 代理无法跨源读取顶层 URL；它只被动监听。**黑名单不阻止脚本在 frame 中加载**；黑名单页的页面脚本自己就是 top，可以发送合法请求驱动已注入的代理。黑名单只阻止控制台生成 nonce 与主动发送，不阻止页面脚本。
-- v0.2 不做逐 frame 黑名单：顶层读不到跨源 frame URL；把黑名单发进 frame 会泄露给嵌入页脚本；frame 读 `GM` 存储会扩大注入面。列为 v0.3 候选。
+- v0.2 提供 `referrerOrigin` 提示：frame 从 `document.referrer` 解析 origin，不可读/为空/opaque 时发 `""`；顶层只按黑名单的 origin 精确匹配，不应用路径 glob。命中只显示“该 frame 的 referrer 命中黑名单”徽标，不阻止选择或执行。referrer 可被页面伪造、裁剪或清空，提示不是安全边界。
+- 逐 frame 黑名单列入 v0.3：v0.2 只有提示；v0.3 再评估是否拦截，以及如何在不把配置发进 frame 的前提下取得 URL。
 - `chrome://`、`about:` 等不在 `@match *://*/*` 内，不会注入。
 
 ## 安全与隐私
 
-- 威胁模型：嵌入页脚本（与顶层同源）可以观察、伪造发给代理的消息，因此代理不把自己当安全边界；它只暴露倍速，不暴露页面数据、不联网、不写存储。兄弟 frame 无法伪造：source 路径要求 `event.source === window.top`，端口路径需要顶层转移的端口。
-- 顶层页面脚本也能直接调用代理、绕过面板；v0.2 接受，因为能力仅限倍速。新增任何命令都要重新做这一评估。
+- 威胁模型：嵌入页脚本（与顶层同源）可以观察、伪造发给代理的消息，因此代理不把自己当安全边界；它只暴露倍速与最小媒体元数据（类型/时长/暂停），不暴露 URL、标题或页面内容，不联网、不写存储。兄弟 frame 无法伪造：source 路径要求 `event.source === window.top`，端口路径需要顶层转移的端口。
+- 媒体列表只含 `id/kind/durationSec/paused` 与 `referrerOrigin`；不含 URL、标题、`src`、页面内容。目标 ID 只在当前文档生命周期内有效，不跨导航复用。顶层与跨源代理可以返回伪造列表，嵌入页可以诱导用户选错目标，但能力仍只到 `playbackRate` 与最小媒体元数据，不能借此读取页面数据或提权。
+- `referrerOrigin` 是页面可影响的诊断值：可能为空、被 referrer policy 裁剪或被伪造。它只用于黑名单提示，不参与准入、鉴权或计费。
+- 顶层页面脚本也能直接调用代理、绕过面板；v0.2 接受，因为能力仅限倍速与最小媒体元数据。新增任何命令都要重新做这一评估。
 - 身份校验未通过时按上文 fail-closed：不发送/不计成功。只有端口路径的 `no-agent` 可以写成“未注入/未运行”；source 路径的 `timeout` 只能写“未响应”。
-- **指纹面**：任意第三方站点可以把可嵌入页面当 iframe、自己当 top，发送倍速请求并根据是否收到 `ack` 探测用户是否安装 DOMARCHIA。能力仅限 `playbackRate`，回复不含稳定 ID；这是 v0.2 接受的风险，需在 README 的限制里写明。
+- **指纹面**：任意第三方站点可以把可嵌入页面当 iframe、自己当 top，发送倍速请求并根据是否收到 `ack` 探测用户是否安装 DOMARCHIA。能力仅限 `playbackRate` 与最小媒体元数据，回复不含稳定 ID；这是 v0.2 接受的风险，需在 README 的限制里写明。
 - v0.2 不新增 `eval` 或动态 `<script>`；现有 `page` 域的高级 JS 本来就用它们（`src/core/execute.js:1-35`，README:51 已说明）。代理不新增 `GM_xmlhttpRequest`、不发网络请求、不引入新依赖。
 - 顶层隐私承诺不变：无遥测、无外发、配置只在管理器存储；代理不读配置。
 
@@ -184,18 +225,20 @@ v0.2 同时支持同源与跨源 iframe 的媒体倍速。控制台仍只在顶�
 | `src/main.js:7-15` | 顶层分支不变；在 `isBlocked` 之后创建 `createTopSession(...)`；传给 `mountPanel`；黑名单命中时零 nonce、零监听。 |
 | `src/core/execute.js:47-65` | 增加可选 `context` 参数（第 7 参），转交给 handler 第三参；现有 handler 不传/不读时行为不变。 |
 | `src/ui/panel.js:5,54-56` | `mountPanel(registry, store, session)`；`run` 把 session 作为 `context` 传给 `execute`。 |
-| `src/commands/builtin.js:15-20` | `media:rate` 改 async；有 `context` 时调用 `context.frames.rate(rate)`，无 `context` 时保持只查当前 document 的旧行为（便于旧测试/回退）。 |
-| 新增 `src/core/frames.js` | 顶层会话、每请求 nonce 生成、同源扫描、跨源 source 收集、`MessageChannel` 端口、`collect` 纯函数、超时聚合。 |
-| 新增 `src/core/frame-agent.js`（或等价模块） | 子 frame 引导、特性检测、单 message 监听、请求校验、同源子树应用、端口/回源回复。 |
+| `src/commands/builtin.js:15-20` | `media:rate` 改 async，接受可选 `targets`；有 `context` 时调用 `context.frames.rate(rate, targets)`，无 `context` 时保持只查当前 document 的旧行为（便于旧测试/回退）。 |
+| `src/commands/builtin.js` | 新增 `media:list` async：有 `context` 时调用 `context.frames.list()`；无 `context` 时返回当前 document 的最小列表。 |
+| `src/ui/panel.js:68-120` | 新增媒体列表区：按 frame 分组、类型/时长/暂停、单选/多选、referrer 徽标、port/source 诊断；选择只存当前会话。 |
+| 新增 `src/core/frames.js` | 顶层会话、每请求 nonce 生成、同源扫描、跨源 source 收集、`MessageChannel` 端口、`collect`/`collectList` 纯函数、`list`/`rate(targets)`、`stale` 汇总、超时聚合。 |
+| 新增 `src/core/frame-agent.js`（或等价模块） | 子 frame 引导、特性检测、单 message 监听、请求校验、同源子树应用、`media:list`/`media:rate` targets、`referrerOrigin`、端口/回源回复。 |
 | `tests/step1.test.js:53-67` | frame 桩补 `addEventListener`；继续断言 0 次存储读取、0 次 `console.error`；新增“黑名单页不生成 nonce、不注册监听”断言。 |
-| `tests/step3.test.js` 或新测试文件 | 纯函数测试：请求校验、速率边界、`collect` 的 `ack/rejected/no-agent/timeout/unsupported` 分类、重复回复、非法 count、空 source 短路。 |
-| `scripts/qa-step4.py:47-88` | 增加第二个本地 origin（如 `127.0.0.1:18765`）；增加同源/跨源/嵌套/无 `allow-scripts` 对照 frame。 |
+| `tests/step3.test.js` 或新测试文件 | 纯函数测试：请求校验、速率边界、`targets`/`stale`、`collect`/`collectList` 的 `ack/rejected/no-agent/timeout/unsupported` 分类、重复回复、非法 count、空 source 短路、referrer 校验。 |
+| `scripts/qa-step4.py:47-88` | 增加第二个本地 origin（如 `127.0.0.1:18765`）；增加同源/跨源/嵌套/无 `allow-scripts` 对照 frame；增加媒体列表、选择、参考页 referrer 提示与 port/source 诊断断言。 |
 | `scripts/qa-step4.py:1026-1030` | 保留“iframe 内无控制台 UI”断言；新增“跨源 frame 回 ack 或 `count>0`”正向断言，`no-agent` / `timeout` 单独失败，不能靠“部分成功”过。 |
 | `README.md:5` | “控制台只在**顶层页面**启动”改为“控制台只在**顶层页面**挂载；iframe 内只运行无界面代理，不挂 UI”。 |
-| `README.md:30` | “命令作用于顶层页面的音视频”改为“命令作用于顶层页及可达 iframe 内的音视频；跨源受代理可达性限制”。 |
+| `README.md:30` | “命令作用于顶层页面的音视频”改为“命令作用于顶层页及可达 iframe 内的音视频；提供媒体列表与目标选择，跨源受代理可达性限制”。 |
 | `README.md:49` | “只在顶层页面启动。iframe 内的页面不挂载控制台”改为“只在顶层挂载控制台；iframe 内不挂载 UI，但运行只响应媒体倍速的无界面代理”。 |
-| `README.md:50` | 删除“iframe 内的媒体控制尚未实现”，改为已实现范围 + 限制（第一层跨源、正在导航的 frame 不保证、黑名单不阻止代理被页面脚本驱动）。 |
-| `README.md:52` | 黑名单说明追加：“黑名单只阻止控制台启动与主动发送；已注入的 frame 代理仍可被页面脚本驱动，不阻止脚本在 frame 中加载。” |
+| `README.md:50` | 删除“iframe 内的媒体控制尚未实现”，改为已实现范围 + 限制（媒体列表/目标选择、第一层跨源、正在导航的 frame 不保证、referrer 提示只作参考、黑名单不阻止代理被页面脚本驱动）。 |
+| `README.md:52` | 黑名单说明追加：“黑名单只阻止控制台启动与主动发送；已注入的 frame 代理仍可被页面脚本驱动，不阻止脚本在 frame 中加载。referrer 黑名单提示只作参考，可被伪造或裁剪，不是拦截。” |
 | `README.md:83` | “当前 **8 项测试**”改为实际数量；`scripts/check-docs.mjs:148-161` 按 `tests/*.test.js` 的 `test(` 计数比对，新增测试不同步会让 `pnpm check:docs` 失败。 |
 | `README.md:41-43` | 兼容表“实测 10 / 10”只有在维护者跑完新增用例并确认后才改；ADR 不预先改文案。 |
 | `docs/handoff-dsh.md:62-67` | §5.1 “iframe 内的媒体控制未实现”在验收通过后移除或改为“已实现，限制见 ADR 0007”。 |
@@ -214,8 +257,12 @@ v0.2 同时支持同源与跨源 iframe 的媒体倍速。控制台仍只在顶�
 6. 嵌套：同源嵌套 iframe 生效；跨源 frame 内部的跨源子 frame 不在 v0.2 保证范围（范围选择，不是平台不可能）。
 7. 导航竞态：执行时正在导航/尚未注入的 frame 不保证控制；不把它的 0 个媒体计入成功，结果单列。
 8. 每种管理器记录实际执行 world、三项探针结果、端口探针结果；验收摘要增加 `world` 列。`no-agent`、`timeout` 与 no-scripts 对照分开报告。
+9. 媒体列表：顶层、同源 iframe、跨源 iframe 的条目都出现；每项只含 `kind`/`durationSec`/`paused`，不含 URL、标题或 `src`；跨源条目只显示“iframe N”。
+10. 目标选择：不选时全部应用；只选一项时只改该项；跨源按 ID 选择同样生效；重复执行同一选择幂等。
+11. 导航后的 `stale`：选中后移除元素或导航 frame，再执行返回 `stale`，不修改新出现的元素，也不计为成功。
+12. referrer 提示与路径诊断：跨源 frame 的 `referrerOrigin` 命中黑名单 origin 时显示提示徽标，但不阻止选择或执行；诊断列显示每个 frame 实际使用的 port/source 路径，`unsupported` 单独报告。
 
-本地四步仍为 `pnpm build`、`pnpm check:dist`、`pnpm check:docs`、`node --test`；新增纯函数测试覆盖消息校验、`collect` 分类、空 source 短路与非法 count。
+本地四步仍为 `pnpm build`、`pnpm check:dist`、`pnpm check:docs`、`node --test`；新增纯函数测试覆盖消息校验、`collect`/`collectList` 分类、空 source 短路、`targets`/`stale`、referrer 校验与非法 count。
 
 ## 被否方案
 
@@ -230,14 +277,13 @@ v0.2 同时支持同源与跨源 iframe 的媒体倍速。控制台仍只在顶�
 
 ## 后果
 
-- 正面：同源与跨源统一由一条最小协议覆盖；顶层 UI 与承诺不变；无新依赖，产物增量小；身份校验有探针和端口兜底，不再依赖未验证的假设。
-- 负面：脚本在所有 http/https 子 frame 中执行（被动）；跨源嵌入页可观察/伪造倍速消息；任意站点可做安装指纹探测；三管理器与 `qa-step4.py` 需要新增回归项；若某管理器四项探针都失败，跨源在该管理器上标记 `unsupported`。
+- 正面：同源与跨源统一由一条最小协议覆盖；顶层 UI 与承诺不变；无新依赖，产物增量小；身份校验有探针和端口兜底，不再依赖未验证的假设；媒体列表/目标选择让“全部应用”不再是唯一手段；referrer 提示与 port/source 诊断增加了可解释性。
+- 负面：脚本在所有 http/https 子 frame 中执行（被动）；跨源嵌入页可观察/伪造倍速消息与列表；任意站点可做安装指纹探测；媒体列表增加面板状态与选择逻辑；referrer 提示可被伪造或裁剪，可能误导用户；三管理器与 `qa-step4.py` 需要新增回归项；若某管理器四项探针都失败，跨源在该管理器上标记 `unsupported`。
 - README 是实质修订而非措辞澄清；实现落地时按“接口与实现清单”逐行改 README 与 handoff，本 ADR 不预先改用户文档。
 
 ## 未决问题
 
-- 是否在 v0.2 提供“媒体列表 / 选择目标”，还是继续“全部应用”？本 ADR 按“全部应用”写。
-- 是否给代理加 `document.referrer` 黑名单提示？暂不加，避免把不可靠的 referrer 当安全边界。
-- iframe 内原生全屏时的控制台可见性：沿用 ADR 0004 的“不列入 MVP 验收”。
-- 端口路径与 source 路径的选择是否要暴露给用户（当前只写“无法校验”），还是仅记诊断日志？实现前可再定。
-- 逐 frame 黑名单是否列入 v0.3，取决于 v0.2 验收中“黑名单页 iframe 代理被页面脚本驱动”的实际影响。
+- v0.3 逐 frame 黑名单如何实现：顶层读不到跨源 frame URL；把黑名单发进 frame 会泄露给嵌入页；frame 读 `GM` 存储会扩大注入面。是否值得拦截、如何取得 URL，留给 v0.3 评估。
+- v0.3 是否把 referrer 提示升级为拦截：当前只提示，因为 `document.referrer` 可被伪造、裁剪或清空，不能当安全边界。
+- 是否提供手动 port/source 切换：v0.2 只显示诊断，不提供切换；若实测中需要排障切换，再评估。
+- iframe 内原生全屏时的控制台可见性：暂时沿用 ADR 0004 的“不列入 MVP 验收”，何时重新评估未定。
