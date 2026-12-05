@@ -31,6 +31,7 @@ PAGE_TIMEOUT = 30
 POLL_INTERVAL = 0.2
 CONFIRM_WAIT = 12
 SC_HEADFUL = os.environ.get("DOMARCHIA_SC_HEADFUL", "").lower() in {"1", "true", "yes"}
+HEADFUL = os.environ.get("DOMARCHIA_HEADFUL", "").lower() in {"1", "true", "yes"}
 FIXTURE = """<!doctype html>
 <meta charset="utf-8">
 <title>DOMARCHIA QA</title>
@@ -634,6 +635,10 @@ def request_optional_permissions(driver):
         print("PERMISSION_REQUEST_ERROR", repr(exc))
         return False
     time.sleep(6)
+    try:
+        say("PERMISSION_REQUEST_RESULT", json_text(driver.execute_script("return window.__qaGranted")))
+    except WebDriverException as exc:
+        say("PERMISSION_REQUEST_RESULT_ERROR", repr(exc))
 
     origin = extension_origin(driver)
     if origin:
@@ -694,6 +699,25 @@ def grant_scriptcat_permissions(driver, addon_id, result):
             states.append(state)
 
     granted = any(state.get("permissions") and state.get("userScripts") for state in states)
+    if not granted:
+        wait_seconds = int(os.environ.get("DOMARCHIA_SC_WAIT", "0") or 0)
+        if wait_seconds > 0:
+            print(
+                "等待人工授权：请在打开的 Firefox 窗口里点击允许 userScripts 与 "
+                "webRequestBlocking，最多等 %d 秒。" % wait_seconds
+            )
+            deadline_wait = time.monotonic() + wait_seconds
+            while time.monotonic() < deadline_wait and not granted:
+                for handle in safe_handles(driver):
+                    state = extension_permission_state(driver, handle)
+                    if state.get("available"):
+                        states.append(state)
+                        if state.get("permissions") and state.get("userScripts"):
+                            granted = True
+                            break
+                if not granted:
+                    time.sleep(2)
+
     if not granted and sys.stdin and sys.stdin.isatty():
         try:
             input("完成 ScriptCat 授权后按 Enter 继续：")
@@ -736,7 +760,7 @@ def make_driver(manager, profile):
 
     options = webdriver.FirefoxOptions()
     options.binary_location = str(binary)
-    if manager != "scriptcat" or not SC_HEADFUL:
+    if not (HEADFUL or (manager == "scriptcat" and SC_HEADFUL)):
         options.add_argument("-headless")
     options.add_argument("-no-remote")
     options.add_argument("-profile")
@@ -750,6 +774,10 @@ def make_driver(manager, profile):
         "datareporting.healthreport.uploadEnabled": False,
         "browser.startup.homepage_override.mstone": "ignore",
         "remote.system-access-check.enabled": False,
+        # ScriptCat asks for userScripts/webRequestBlocking through
+        # permissions.request(). Firefox otherwise waits on a doorhanger that
+        # automation cannot reach, so the promise never settles.
+        "extensions.webextOptionalPermissionPrompts": False,
     }
     for name, value in preferences.items():
         options.set_preference(name, value)
