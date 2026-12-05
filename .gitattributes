@@ -1,0 +1,9 @@
+# 统一换行符：dist 与生成产物必须逐字节可比（check:dist 依赖这一点）。
+* text=auto eol=lf
+*.user.js text eol=lf
+*.mjs text eol=lf
+*.js text eol=lf
+*.json text eol=lf
+*.md text eol=lf
+*.py text eol=lf
+*.yml text eol=lf
