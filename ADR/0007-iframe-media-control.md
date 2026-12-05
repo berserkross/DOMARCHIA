@@ -97,7 +97,7 @@ v0.2 同时支持同源与跨源 iframe 的媒体倍速。控制台仍只在顶�
 ### frame 代理（无界面）
 
 - `window.top !== window.self` 时进入代理模式；不加载配置、不挂载面板、不写存储、不调用 `GM.*`、不联网。
-- 引导先做特性检测：`typeof window.addEventListener === "function"` 与 `typeof window.postMessage === "function"` 是必需项，缺失时静默返回，不抛错；`MessageChannel` 可选，缺失时只走 source 回退（①/② 探针全过才行）。`tests/step1.test.js:53-67` 的 frame 桩只有 `{self, top}`，必须继续零存储读取、零 `console.error`。
+- 引导先做特性检测：`typeof window.addEventListener === "function"` 与 `typeof window.postMessage === "function"` 是必需项，缺失时静默返回，不抛错；端口路径由顶层创建 `MessageChannel`，frame 只检查请求是否带 `event.ports[0]`，没有则按 source 回退处理（①/② 探针全过才行）。`tests/step1.test.js:53-67` 的 frame 桩只有 `{self, top}`，必须继续零存储读取、零 `console.error`。
 - 只注册一个 `message` 监听；合法请求才处理，不合法静默丢弃，不抛错、不回错误详情。
 - 请求带转移端口且通过格式校验时，无论接受还是拒绝都必须用端口回一条（`ok:true`，或 `ok:false` + `code`）；不回则顶层记 `no-agent`。只有端口转移失败且 ①/② 探针通过时，顶层才发送无端口请求；frame 收到无端口请求时仍要求 `event.source === window.top`，不一致就丢弃。端口路径不把未验证的 `event.source` 当认证边界。
 - 只操作本 frame 文档及其同源子树中的 `video,audio`；不向跨源子 frame 转发。
@@ -199,7 +199,7 @@ v0.2 同时支持同源与跨源 iframe 的媒体倍速。控制台仍只在顶�
 | `README.md:83` | “当前 **8 项测试**”改为实际数量；`scripts/check-docs.mjs:148-161` 按 `tests/*.test.js` 的 `test(` 计数比对，新增测试不同步会让 `pnpm check:docs` 失败。 |
 | `README.md:41-43` | 兼容表“实测 10 / 10”只有在维护者跑完新增用例并确认后才改；ADR 不预先改文案。 |
 | `docs/handoff-dsh.md:62-67` | §5.1 “iframe 内的媒体控制未实现”在验收通过后移除或改为“已实现，限制见 ADR 0007”。 |
-| `ADR/0004-fullscreen-iframe.md:11` | 追加“2026-12-05 · 被 ADR 0007 修订：移除 `@noframes`，媒体控制延到 v0.2 由 frame 代理实现”。本 ADR 提交时已加。 |
+| `ADR/0004-fullscreen-iframe.md:13` | 末尾追加“2026-12-05 · 被 ADR 0007 修订：移除 `@noframes`，媒体控制延到 v0.2 由 frame 代理实现”。本 ADR 提交时已加。 |
 | `scripts/header.txt:4`、`package.json`、`README.md:1` | 三处版本号只由维护者在发版时改；本变更不动。 |
 
 ## 兼容与验收
