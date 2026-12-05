@@ -3,9 +3,11 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
+  "repository": { "type": "git", "url": "https://github.com/berserkross/DOMARCHIA.git" },
   "scripts": {
     "build": "node scripts/build.mjs",
-    "check:dist": "node scripts/build.mjs --check"
+    "check:dist": "node scripts/build.mjs --check",
+    "check:docs": "node scripts/check-docs.mjs"
   },
   "devDependencies": { "esbuild": "0.25.12" }
 }
