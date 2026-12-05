@@ -26,6 +26,18 @@ SERVER_URL = "http://127.0.0.1:18764"
 INSTALL_URL = SERVER_URL + "/install"
 TEST_URL = SERVER_URL + "/test"
 MANAGERS = ("tampermonkey", "violentmonkey", "scriptcat")
+BEHAVIORS = (
+    "installed-top",
+    "iframe",
+    "picker",
+    "复制文本",
+    "复制 HTML",
+    "danger-confirm",
+    "sandbox",
+    "page",
+    "storage-blacklist",
+    "fullscreen",
+)
 INSTALL_TIMEOUT = 30
 PAGE_TIMEOUT = 30
 POLL_INTERVAL = 0.2
@@ -1202,11 +1214,57 @@ def run_manager(manager):
     return result
 
 
+def write_summary(results):
+    """One-screen verdict: what passed, what failed, where the evidence is."""
+    lines = [
+        "# Step 4 验收摘要",
+        "",
+        "| 管理器 | 状态 | 通过项 | 失败阶段 | 证据 |",
+        "|---|---|---|---|---|",
+    ]
+    for item in results:
+        manager = item.get("manager", "?")
+        passed = item.get("passed") or []
+        ok = item.get("status") == "passed"
+        status = "**通过**" if ok else "未通过"
+        stage = "" if ok else (item.get("failed_stage") or "unexpected")
+        evidence = "tmp/%s/%s-results.json" % (HARNESS.name, manager)
+        lines.append(
+            "| %s | %s | %d / %d | %s | `%s` |"
+            % (manager, status, len(passed), len(BEHAVIORS), stage, evidence)
+        )
+    missing = [name for name in BEHAVIORS if not any(name in (r.get("passed") or []) for r in results)]
+    if missing:
+        lines += ["", "未覆盖的行为：" + "、".join(missing)]
+    verdict = "全部通过" if all(item.get("status") == "passed" for item in results) else "存在未通过项"
+    lines += ["", "结论：**%s**（%d 个管理器）" % (verdict, len(results)), ""]
+    text = "\n".join(lines)
+    (HARNESS / "summary.md").write_text(text, encoding="utf-8")
+    say(text)
+    return text
+
+
+def load_results(managers):
+    results = []
+    for manager in managers:
+        path = HARNESS / (manager + "-results.json")
+        if path.exists():
+            results.append(json.loads(path.read_text(encoding="utf-8")))
+    return results
+
+
 def main():
     if not DIST.exists():
         raise SystemExit("dist/domarchia.user.js not found: %s" % DIST)
 
     selected = [manager for manager in sys.argv[1:] if manager in MANAGERS]
+    if "--summary" in sys.argv:
+        existing = load_results(selected or list(MANAGERS))
+        if not existing:
+            raise SystemExit("没有可汇总的结果文件，先跑一次验收")
+        write_summary(existing)
+        raise SystemExit(0 if all(item.get("status") == "passed" for item in existing) else 1)
+
     if not selected:
         selected = list(MANAGERS)
 
@@ -1218,6 +1276,7 @@ def main():
         SERVER.shutdown()
         SERVER.server_close()
 
+    write_summary(results)
     print(json.dumps(results, ensure_ascii=False, indent=2))
     raise SystemExit(0 if all(item["status"] == "passed" for item in results) else 1)
 
