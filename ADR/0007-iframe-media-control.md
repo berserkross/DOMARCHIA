@@ -43,9 +43,11 @@ v0.2 同时支持同源与跨源 iframe 的媒体倍速，并提供媒体列表�
 
 | 管理器 | 版本 | 配置声明的执行世界 | 实测 world（第 0 步填） | ① frame 识别 top | ② frame 回复 top | ③ top 识别 frame |
 |---|---|---|---|---|---|---|
-| Tampermonkey | 5.5.0 | 内容脚本沙箱（`@sandbox DOM` + `@inject-into content`） | 待测 | 待测 | 待测 | 待测 |
+| Tampermonkey | 5.5.0 | 内容脚本沙箱（`@sandbox DOM`；`@inject-into` 是 Violentmonkey 专有，TM 忽略） | 待测 | 待测 | 待测 | 待测 |
 | Violentmonkey | 2.50.0 | 内容脚本沙箱 | 待测 | 待测 | 待测 | 待测 |
 | ScriptCat | 1.5.2 | 内容脚本沙箱（需先开两个可选权限） | 待测 | 待测 | 待测 | 待测 |
+
+> `@inject-into` 是 Violentmonkey 专有键；Tampermonkey 不识别并忽略，不能把两者当同等配置。ScriptCat 是否识别以实测为准。
 
 ### 实现第 0 步：身份探针与端口探针
 
@@ -58,11 +60,14 @@ v0.2 同时支持同源与跨源 iframe 的媒体倍速，并提供媒体列表�
 
 ### 探针失败时的兜底与 fail-closed
 
-- 四项全过：默认端口路径；只有端口转移失败时才启用 `event.source` 同一性兼容回退，顶层按保存的 `contentWindow` 关联回复。
-- ③ 失败、①/② 通过：不把 `event.source` 当回复关联依据；改用端口路径，顶层按 `port2` 关联。
-- ① 或 ② 失败、端口探针通过：frame 不依赖 `event.source` 识别 top，改为只接受带转移端口的请求；顶层按端口关联。端口路径的信任边界是“端口能力”，不是未验证的同一性。
-- 端口转移失败且 ③ 失败：source 无法关联回复，标 `unsupported`；不启用 source 回退。
+- 四项全过：默认端口路径；frame 仍检查 `event.source === window.top`，不一致丢弃；只有实际发送时端口转移失败才启用 source 回退，顶层按保存的 `contentWindow` 关联回复。
+- ③ 失败、①/② 通过：不把 `event.source` 当回复关联依据；改用端口路径，顶层按 `port2` 关联；① 通过，frame 仍检查 `event.source === window.top`。
+- ② 失败、① 通过、端口探针通过：端口路径；frame 仍检查 `event.source === window.top`，顶层按 `port2` 关联；不启用 source 回退。
+- ① 失败、② 通过、端口探针通过：端口路径，但 frame 无法验证 top。端口由发送方自建并转移，任何能向该 frame `postMessage` 的窗口都可自带端口、设置倍速并读取最小媒体元数据；该路径标“不可认证”，结果单列，不当作安全成功。
+- ①、② 都失败、端口探针通过：没有关联或校验依据，标 `unsupported`，不发送；不把“端口转移成功”当作可用路径。
+- ① 或 ② 失败且端口转移失败（③ 即使通过）：`unsupported`；不启用 source 回退。
 - 四项都失败：该管理器/该站点标记 `unsupported`，不发送、不计成功，也不把 timeout 说成“没脚本”。
+- **任一路径前提不成立即 `unsupported`**：source 回退需 ①/②/③ 全过且端口转移失败；端口路径需端口转移成功，且 ①/② 至少一个可用于关联或校验。
 
 **状态口径**（顶层必须能区分“代理拒收”与“没有回复”）：
 
@@ -74,8 +79,9 @@ v0.2 同时支持同源与跨源 iframe 的媒体倍速，并提供媒体列表�
 | `timeout` | **source 回退路径**：800ms 无回复；只能写“未响应”，不能推断“没脚本” | 否 |
 | `unsupported` | 探针/端口不可用，未建立通道 | 否 |
 | `navigating` | 执行时 frame 正在导航或尚未注入 | 否；单列，不混入 timeout |
+| `unauthenticated` | ① 失败、端口路径可用；frame 无法验证 top，任何能发消息的窗口都可驱动 | 否；单列，不计入 `N`，不当作安全成功 |
 
-顶层默认每个请求都附带 `MessageChannel` 端口；端口路径是正常路径，也是验收路径。source 回退只在端口转移失败且三项探针全过时启用，仅作兼容诊断，不参与验收。`no-agent` 只在端口路径使用：端口已转移而正常代理必须回复，无回复按“未注入/未运行”处理；对抗性页面脚本可以吞掉端口，因此这不是安全结论。source 路径无回复一律记 `timeout`，不记 `no-agent`。`rejected` 证明代理在运行并拒收；`no-agent` 与 `timeout` 都不算成功。
+顶层默认每个请求都附带 `MessageChannel` 端口；端口路径是正常路径，也是验收路径。source 回退只在端口转移失败且三项探针全过时启用，仅作兼容诊断，不参与验收。`no-agent` 只在端口路径使用：端口已转移而正常代理必须回复，无回复按“未注入/未运行”处理；对抗性页面脚本可以吞掉端口，因此这不是安全结论。source 路径无回复一律记 `timeout`，不记 `no-agent`。`rejected` 证明代理在运行并拒收；`no-agent` 与 `timeout` 都不算成功。`unauthenticated` 由顶层按探针结果标注，不是 frame 回复的 `code`；即使 frame 回 `ok:true` 也不计入 `N`，单独显示。
 
 ## 架构
 
@@ -107,11 +113,11 @@ v0.2 同时支持同源与跨源 iframe 的媒体倍速，并提供媒体列表�
 - `window.top !== window.self` 时进入代理模式；不加载配置、不挂载面板、不写存储、不调用 `GM.*`、不联网。
 - 引导先做特性检测：`typeof window.addEventListener === "function"` 与 `typeof window.postMessage === "function"` 是必需项，缺失时静默返回，不抛错；端口路径由顶层创建 `MessageChannel`，frame 只检查请求是否带 `event.ports[0]`，没有则按 source 回退处理（①/② 探针全过才行）。`tests/step1.test.js:53-67` 的 frame 桩只有 `{self, top}`，必须继续零存储读取、零 `console.error`。
 - 只注册一个 `message` 监听；合法请求才处理，不合法静默丢弃，不抛错、不回错误详情。
-- 请求带转移端口且通过格式校验时，无论接受还是拒绝都必须用端口回一条（`ok:true`，或 `ok:false` + `code`）；不回则顶层记 `no-agent`。只有端口转移失败且 ①/② 探针通过时，顶层才发送无端口请求；frame 收到无端口请求时仍要求 `event.source === window.top`，不一致就丢弃。端口路径不把未验证的 `event.source` 当认证边界。
+- 请求带转移端口且通过格式校验时，无论接受还是拒绝都必须用端口回一条（`ok:true`，或 `ok:false` + `code`）；不回则顶层记 `no-agent`。只有端口转移失败且 ①/② 探针通过时，顶层才发送无端口请求；frame 收到无端口请求时仍要求 `event.source === window.top`，不一致就丢弃。端口路径在 ① 通过时仍检查 `event.source === window.top`；① 失败时按“不可认证”记录，不声称安全。
 - 只操作本 frame 文档及其同源子树中的 `video,audio`；不向跨源子 frame 转发。
 - `media:list` 返回最小列表与 `referrerOrigin`（只到 origin，不含 path/query）；`media:rate` 带 `targets` 时只操作 WeakMap 命中的元素，未知/已移除的 ID 计入 `stale`。
 - 回复只含 `ok`、`count`、`items`、`stale`、`referrerOrigin` 和固定错误码；不含 URL、标题、`src`、页面内容、堆栈、配置。
-- 不做轮询，不观察 DOM 变化，不持久化任何状态。
+- 不做轮询，不观察 DOM 变化；不写存储、不跨导航持久化。仅在本 frame 文档生命周期内保留 target id→元素映射（WeakMap），导航即失效。
 
 ### 消息协议
 
@@ -158,15 +164,17 @@ v0.2 同时支持同源与跨源 iframe 的媒体倍速，并提供媒体列表�
   count: 0 }
 ```
 
+`code` 是 frame 协议内的固定枚举；`bad-count` 是顶层聚合时生成的诊断码，不出现在 frame 回复中，也不参与 frame 回复校验。
+
 规则：
 
 - 每个请求一枚 `nonce`；顶层 pending 表键为 `(frame WindowProxy, nonce)`；同一键只接受首条合法回复，迟到/重复回复丢弃。
 - 顶层发送用 `postMessage(request, "*")`：首条消息前不知道 frame origin；消息不含用户数据或配置。**默认**附带 `[port1]`；只有端口转移失败且三项探针全过时，才改走无端口的 source 回退。
-- frame 校验 `ns`、`v`、`type`、`nonce` 为 32 hex；`media:rate` 的 `rate` 为 0.25–4 的有限数；`targets` 若出现必须是最多 100 个 `/^m\d{1,6}$/` 的字符串，非法回 `bad-targets`，不操作；`media:list` 不带 `rate`/`targets`。其余不合法 **静默丢弃**，不做 clamp，不回错误。
-- 带端口：frame 用 `port.postMessage(reply)` 回复；顶层按 `port2` 关联，不依赖 `event.source`。端口路径下 800ms 无回复记 `no-agent`；source 路径无回复记 `timeout`，两者不混用。
+- frame 校验分两层：信封/格式错误（`ns`/`v`/`type`/`nonce` 不符、`rate` 非 0.25–4 的有限数、`media:list` 带 `rate`/`targets` 等）**静默丢弃**，不操作、不回错误；语义错误（`targets` 出现但非数组、超过 100 项或含非法 id）回 `bad-targets`，不操作。合法 `targets` 必须是最多 100 个 `/^m\d{1,6}$/` 的字符串；其余不合法静默丢弃，不做 clamp。
+- 带端口：frame 用 `port.postMessage(reply)` 回复；顶层按 `port2` 关联。① 通过时 frame 仍检查 `event.source === window.top`，不一致丢弃；① 失败时该路径按 `unauthenticated` 记录，不声称安全。端口路径下 800ms 无回复记 `no-agent`；source 路径无回复记 `timeout`，两者不混用。
 - 不带端口：frame 只接受 `event.source === window.top`；用 `event.source.postMessage(reply, event.origin)` 回复。`event.origin === "null"` 或 `postMessage` 抛错时，标记 `unsupported`，不声称成功。
 - 顶层校验回复的 `ns`、`v`、`type`、`nonce`、`ok`：
-  - `media:list:result`：`items` 最多 1000 项；每项 `id` 匹配 `/^m\d{1,6}$/`、`kind` 为 `video|audio`、`durationSec` 为 0–86400 的整数、`paused` 为布尔；非法项丢弃。`referrerOrigin` 必须是 `""` 或合法 origin（`new URL` 可解析且无 path/query），否则置 `""`。`ok:false` 时 `items` 必须为空。
+  - `media:list:result`：`items` 结构非法（非数组或超过 1000 项）时整条回复 `rejected`；结构合法时逐项校验：`id` 匹配 `/^m\d{1,6}$/`、`kind` 为 `video|audio`、`durationSec` 为 0–86400 的整数、`paused` 为布尔；非法项只丢该项，不整条拒绝。`referrerOrigin` 必须是 `""` 或合法 origin（`new URL` 可解析且无 path/query），否则置 `""`。`ok:false` 时 `items` 必须为空。
   - `media:rate:result`：`ok:true` 时 `count`/`stale` 为 0–10000 的整数且 `count + stale <= 10000`；`ok:false` 时 `code` 在固定枚举内、`count` 为 0。否则丢弃。
 - **不变量**：控制台只在常规 http(s) 顶层挂载。若顶层 `location.origin === "null"`（例如响应头 CSP `sandbox`），不尝试跨源控制，只保留同源路径并报告 `unsupported`。
 - `nonce` 是关联 ID，不是秘密；`count`、`items`、`stale`、`referrerOrigin` 都是展示/诊断数据，不是可信计数或安全证明。embedding page 的脚本可以观察、伪造回复；协议不把其中任何一项当安全证明。
@@ -178,17 +186,17 @@ v0.2 同时支持同源与跨源 iframe 的媒体倍速，并提供媒体列表�
 - `media:list` 改为 async：返回顶层、同源子树与跨源 frame 的最小媒体列表；面板按 frame 分组，显示类型、时长、暂停状态。跨源条目不显示 URL、标题或 `src`，只显示“iframe N”。
 - `media:rate` 改为 async：接受可选 `targets`；无 `targets` 时全部应用，有 `targets` 时只改选中项。目标已移除或文档已导航记为 `stale`，不算成功。
 - 结果一行中文：`已调整 N 个媒体元素；跨源 frame M 个已响应（A 成功 / E 错误），K 个未响应，U 个无法校验；路径：端口 X / 回退 Y / 不可用 Z`。没有跨源 frame 时省略跨源与路径段。
-- `N` 只计顶层、同源子树与 `ack` frame 中实际设置成功的选中媒体；`stale`、`rejected`、`no-agent`、`timeout`、`unsupported`、`navigating` 不计入。
+- `N` 只计顶层、同源子树与 `ack` frame 中实际设置成功的选中媒体；`stale`、`rejected`、`no-agent`、`timeout`、`unsupported`、`navigating`、`unauthenticated` 不计入。
 - `collect(sources, send, timeoutMs = 800, schedule = setTimeout)` 是纯函数：
   - `sources` 为空立即返回 `{ acked: [], rejected: [], noAgents: [], timeouts: [], unsupported: [], navigating: [], mediaCount: 0, stale: 0 }`，不排计时器；
   - `ok:false` 且 `code:"stale"` 计入 `stale`，不增加 `mediaCount`；其余 `ok:false` 计入 `rejected`，不计入 `acked`；
-  - `count`/`stale` 非整数、负数、大于 10000，或两者之和大于 10000 时计入 `rejected`，`code: "bad-count"`，`count: 0`；
+  - `count`/`stale` 非整数、负数、大于 10000，或两者之和大于 10000 时计入 `rejected`，诊断码 `bad-count`（仅顶层聚合生成，不是 frame 协议 code，也不参与 frame 回复校验），`count: 0`；
   - 端口路径无回复进 `noAgents`；source 路径无回复进 `timeouts`；两者不合并；
   - 同一 source 的重复回复丢弃；
   - `schedule` 可注入，测试不依赖真实 800ms。
 - `collectList(sources, send, timeoutMs = 800, schedule = setTimeout)` 是纯函数：
   - 空 `sources` 立即返回 `{ items: [], rejected: [], noAgents: [], timeouts: [], unsupported: [], navigating: [] }`；
-  - 拼接各 frame 的 `items` 并保留 source 引用；非法项丢弃，整条回复的 `items` 非法时计入 `rejected`；
+  - 拼接各 frame 的 `items` 并保留 source 引用；`items` 结构非法（非数组或超过 1000 项）时整条计入 `rejected`；结构合法时逐项拼接，单项非法只丢该项；
   - `ok:false` 计入 `rejected`；端口路径无回复进 `noAgents`，source 路径无回复进 `timeouts`，不合并；
   - 同一 source 的重复回复丢弃；`schedule` 可注入。
 - referrer 提示：顶层把每个 `referrerOrigin` 与黑名单的 origin 集合比对；命中时在列表项加 `hint:"blacklist-referrer"` 徽标，只提示，不阻止选择或执行。路径 glob 不参与；`""` 或不可解析的 origin 不提示。
@@ -204,12 +212,12 @@ v0.2 同时支持同源与跨源 iframe 的媒体倍速，并提供媒体列表�
 
 ## 安全与隐私
 
-- 威胁模型：嵌入页脚本（与顶层同源）可以观察、伪造发给代理的消息，因此代理不把自己当安全边界；它只暴露倍速与最小媒体元数据（类型/时长/暂停），不暴露 URL、标题或页面内容，不联网、不写存储。兄弟 frame 无法伪造：source 路径要求 `event.source === window.top`，端口路径需要顶层转移的端口。
+- 威胁模型：嵌入页脚本（与顶层同源）可以观察、伪造发给代理的消息，因此代理不把自己当安全边界；它只暴露倍速与最小媒体元数据（类型/时长/暂停），不暴露 URL、标题或页面内容，不联网、不写存储。兄弟 frame 不能凭 `event.source` 冒充 top：source 路径要求 `event.source === window.top`；端口路径的端口由发送方自建并转移，任何能向该 frame `postMessage` 的窗口都可自带端口；① 通过时 frame 仍检查 `event.source === window.top`，① 失败时只能按“任何能发消息的窗口都可设置倍速并读取最小媒体元数据”记录，不能声称兄弟 frame 无法伪造。
 - 媒体列表只含 `id/kind/durationSec/paused` 与 `referrerOrigin`；不含 URL、标题、`src`、页面内容。目标 ID 只在当前文档生命周期内有效，不跨导航复用。顶层与跨源代理可以返回伪造列表，嵌入页可以诱导用户选错目标，但能力仍只到 `playbackRate` 与最小媒体元数据，不能借此读取页面数据或提权。
 - `referrerOrigin` 是页面可影响的诊断值：可能为空、被 referrer policy 裁剪或被伪造。它只用于黑名单提示，不参与准入、鉴权或计费。
 - 顶层页面脚本也能直接调用代理、绕过面板；v0.2 接受，因为能力仅限倍速与最小媒体元数据。新增任何命令都要重新做这一评估。
 - 身份校验未通过时按上文 fail-closed：不发送/不计成功。只有端口路径的 `no-agent` 可以写成“未注入/未运行”；source 路径的 `timeout` 只能写“未响应”。
-- **指纹面**：任意第三方站点可以把可嵌入页面当 iframe、自己当 top，发送倍速请求并根据是否收到 `ack` 探测用户是否安装 DOMARCHIA。能力仅限 `playbackRate` 与最小媒体元数据，回复不含稳定 ID；这是 v0.2 接受的风险，需在 README 的限制里写明。
+- **指纹面**：任意第三方站点可以把可嵌入页面当 iframe、自己当 top，发送倍速请求并根据是否收到 `ack` 探测用户是否安装 DOMARCHIA；`media:list` 还会向任何能发消息的窗口暴露 `durationSec/paused`，可用于内容指纹。能力仅限 `playbackRate` 与最小媒体元数据，回复不含 URL/标题/src、不含稳定 ID；v0.2 接受这一风险，限制为只返回最小元数据，并在 README 的限制里写明；若需更强隐私，v0.3 可评估只返回数量/类型、不返回时长。
 - v0.2 不新增 `eval` 或动态 `<script>`；现有 `page` 域的高级 JS 本来就用它们（`src/core/execute.js:1-35`，README:51 已说明）。代理不新增 `GM_xmlhttpRequest`、不发网络请求、不引入新依赖。
 - 顶层隐私承诺不变：无遥测、无外发、配置只在管理器存储；代理不读配置。
 
@@ -221,7 +229,7 @@ v0.2 同时支持同源与跨源 iframe 的媒体倍速，并提供媒体列表�
 
 | 位置 | 改动 |
 |---|---|
-| `scripts/header.txt:8` | 删除 `@noframes`；保留 `@match *://*/*`、`@sandbox DOM`、`@inject-into content`。改后重建 `dist/domarchia.user.js` 并跑 `pnpm check:dist`。 |
+| `scripts/header.txt:8` | 删除 `@noframes`；保留 `@match *://*/*`、`@sandbox DOM`、`@inject-into content`（`@inject-into` 仅 Violentmonkey 生效，TM 忽略；配置表意以 §执行世界与身份校验 的表为准）。改后重建 `dist/domarchia.user.js` 并跑 `pnpm check:dist`。 |
 | `src/main.js:7-15` | 顶层分支不变；在 `isBlocked` 之后创建 `createTopSession(...)`；传给 `mountPanel`；黑名单命中时零 nonce、零监听。 |
 | `src/core/execute.js:47-65` | 增加可选 `context` 参数（第 7 参），转交给 handler 第三参；现有 handler 不传/不读时行为不变。 |
 | `src/ui/panel.js:5,54-56` | `mountPanel(registry, store, session)`；`run` 把 session 作为 `context` 传给 `execute`。 |
@@ -253,7 +261,7 @@ v0.2 同时支持同源与跨源 iframe 的媒体倍速，并提供媒体列表�
 2. 跨源 iframe（两个本地 origin）内的视频倍速生效；**必须收到 `ack` 或 `count>0`**。端口路径无回复记 `no-agent`，source 路径无回复记 `timeout`，两者都单独失败，不能靠“部分成功”过。
 3. iframe 内不出现控制台 UI；现有 `iframe` 用例（`qa-step4.py:1026-1030`）保持通过。
 4. 黑名单可证伪断言：顶层控制台未主动发包时，frame 代理保持被动，媒体 `playbackRate` 保持 1；顶层控制台不生成 nonce、不注册跨源监听。不要用“顶层被拦所以 frame 一定没被改”这种恒真推理。
-5. 沙箱区分：`sandbox` **不带** `allow-scripts` 的 frame 作为“真没脚本”对照（无 ack、无回复）；`sandbox="allow-scripts"`（opaque origin）的 frame 能在端口路径运行代理并正常回复；source 路径不保证。两者结果分开记录。
+5. 沙箱对照按探针结果记录：`sandbox` **不带** `allow-scripts` 的 frame 作为“真没脚本”对照（无 ack、无回复）；`sandbox="allow-scripts"`（opaque origin）的 frame 不预判平台是否注入/回复——若注入了代理则须回复（端口路径记 `ack` 或 `rejected`），未注入记 `no-agent` 对照；source 路径不保证。两者结果分开记录。
 6. 嵌套：同源嵌套 iframe 生效；跨源 frame 内部的跨源子 frame 不在 v0.2 保证范围（范围选择，不是平台不可能）。
 7. 导航竞态：执行时正在导航/尚未注入的 frame 不保证控制；不把它的 0 个媒体计入成功，结果单列。
 8. 每种管理器记录实际执行 world、三项探针结果、端口探针结果；验收摘要增加 `world` 列。`no-agent`、`timeout` 与 no-scripts 对照分开报告。
