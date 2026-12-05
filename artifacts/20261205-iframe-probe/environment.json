@@ -1,0 +1,23 @@
+{
+  "date": "2026-12-05",
+  "browser": {
+    "name": "Mozilla Firefox",
+    "version": "163.0a1",
+    "build_id": "20261202095609",
+    "binary": "tmp/20261203-step4/browser/firefox/firefox.exe"
+  },
+  "geckodriver": "0.36.0",
+  "managers": {
+    "tampermonkey": "5.5.0",
+    "violentmonkey": "2.50.0",
+    "scriptcat": "1.5.2"
+  },
+  "origins": {
+    "top": "http://127.0.0.1:18764",
+    "frame": "http://127.0.0.1:18765"
+  },
+  "profile_source_template": "tmp/20261203-step4/profile-{manager}",
+  "probe": "probe.user.js",
+  "runner": "run_probe.py",
+  "note": "Each manager was run once headlessly against the local dual-origin page. The probe is identity/port evidence only; it does not implement or exercise cross-origin media sending."
+}

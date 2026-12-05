@@ -1,0 +1,158 @@
+{
+  "manager": "violentmonkey",
+  "run_id": "violentmonkey-20261205-150843",
+  "started_at": "2026-12-05T15:08:43+0800",
+  "status": "collected",
+  "stage": "reports-collected",
+  "reports": [
+    {
+      "role": "frame",
+      "world": {
+        "world": "content-sandbox",
+        "href": "http://127.0.0.1:18765/frame?run=violentmonkey-20261205-150843",
+        "isTop": false,
+        "directPageMarker": false,
+        "wrappedPageMarker": true,
+        "hasWrappedJSObject": true,
+        "wrappedDiffers": true,
+        "hasUnsafeWindow": true,
+        "hasExportFunction": true,
+        "hasCloneInto": true,
+        "hasGMInfo": true,
+        "hasGM": true
+      },
+      "nonce": "a0234151d5f043db89e1b9609d607bf2",
+      "sameTop": true,
+      "sameTopError": null,
+      "eventOrigin": "http://127.0.0.1:18764",
+      "sourceReplySent": true,
+      "sourceReplyError": null,
+      "portReplySent": true,
+      "portReplyError": null,
+      "run": "violentmonkey-20261205-150843",
+      "at": 1796454534778
+    },
+    {
+      "role": "top",
+      "world": {
+        "world": "content-sandbox",
+        "href": "http://127.0.0.1:18764/?run=violentmonkey-20261205-150843",
+        "isTop": true,
+        "directPageMarker": false,
+        "wrappedPageMarker": true,
+        "hasWrappedJSObject": true,
+        "wrappedDiffers": true,
+        "hasUnsafeWindow": true,
+        "hasExportFunction": true,
+        "hasCloneInto": true,
+        "hasGMInfo": true,
+        "hasGM": true
+      },
+      "nonce": "a0234151d5f043db89e1b9609d607bf2",
+      "sourceReply": true,
+      "sourceOrigin": "http://127.0.0.1:18765",
+      "topSawFrame": true,
+      "frameWorld": "content-sandbox",
+      "portReply": true,
+      "portWorld": "content-sandbox",
+      "errors": [],
+      "run": "violentmonkey-20261205-150843",
+      "at": 1796454536327
+    }
+  ],
+  "result": {},
+  "profile": "E:\\Users\\Ibash\\Documents\\ChatGPT\\DOMARCHIA\\tmp\\20261203-step4\\probe-profile-violentmonkey-150843",
+  "addon_id": "{aecec67f-0d10-4fa7-b7c7-609a2db280cf}",
+  "install_confirm_clicked": true,
+  "tabs": [
+    {
+      "handle": "20531f16-ddb4-4127-83b9-c9ba27d46ad3",
+      "url": "http://127.0.0.1:18764/?run=violentmonkey-20261205-150843",
+      "buttons": []
+    },
+    {
+      "handle": "128989b2-413c-4bd7-a6e8-f69194aefe96",
+      "url": "http://127.0.0.1:18764/install",
+      "buttons": []
+    },
+    {
+      "handle": "879bb934-42e8-446b-ad3a-68833ebe30be",
+      "url": "moz-extension://92397409-92aa-4784-b70d-17c32537241b/confirm/index.html#P6jXKUVPxlGVrJjF",
+      "buttons": [
+        {
+          "tag": "button",
+          "text": "Install",
+          "id": "confirm",
+          "enabled": false
+        },
+        {
+          "tag": "button",
+          "text": "Close",
+          "id": "+close",
+          "enabled": false
+        },
+        {
+          "tag": "button",
+          "text": "Edit",
+          "id": "+edit",
+          "enabled": false
+        },
+        {
+          "tag": "button",
+          "text": "✚ Track external edits",
+          "id": "+track",
+          "enabled": true
+        },
+        {
+          "tag": "button",
+          "text": "Close",
+          "id": "",
+          "enabled": true
+        }
+      ]
+    }
+  ],
+  "finished_at": "2026-12-05T15:09:00+0800",
+  "verdict": {
+    "world_top": "content-sandbox",
+    "world_frame": "content-sandbox",
+    "frame_world_detail": {
+      "world": "content-sandbox",
+      "href": "http://127.0.0.1:18765/frame?run=violentmonkey-20261205-150843",
+      "isTop": false,
+      "directPageMarker": false,
+      "wrappedPageMarker": true,
+      "hasWrappedJSObject": true,
+      "wrappedDiffers": true,
+      "hasUnsafeWindow": true,
+      "hasExportFunction": true,
+      "hasCloneInto": true,
+      "hasGMInfo": true,
+      "hasGM": true
+    },
+    "top_world_detail": {
+      "world": "content-sandbox",
+      "href": "http://127.0.0.1:18764/?run=violentmonkey-20261205-150843",
+      "isTop": true,
+      "directPageMarker": false,
+      "wrappedPageMarker": true,
+      "hasWrappedJSObject": true,
+      "wrappedDiffers": true,
+      "hasUnsafeWindow": true,
+      "hasExportFunction": true,
+      "hasCloneInto": true,
+      "hasGMInfo": true,
+      "hasGM": true
+    },
+    "one_frame_sees_top": true,
+    "two_frame_replies_top": true,
+    "three_top_sees_frame": true,
+    "four_port_reply": true,
+    "source_origin": "http://127.0.0.1:18765",
+    "event_origin": "http://127.0.0.1:18764",
+    "top_errors": [],
+    "frame_same_top_error": null,
+    "frame_source_reply_error": null,
+    "frame_port_reply_error": null
+  }
+}

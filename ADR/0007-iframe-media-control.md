@@ -37,15 +37,17 @@ v0.2 同时支持同源与跨源 iframe 的媒体倍速，并提供媒体列表�
 
 ## 执行世界与身份校验
 
-`@sandbox DOM` + `@inject-into content` 意味着脚本运行在管理器提供的内容脚本侧执行世界，`window`、`top`、`event.source`、`contentWindow` 都可能是包装器，而不是页面里的原始 WindowProxy。三家管理器的 frame 上下文里，这些包装器的同一性没有实测证据；ADR 旧版把 `event.source === window.top` 直接当安全边界，这个前提不成立。
+`@sandbox DOM` + `@inject-into content` 意味着脚本运行在管理器提供的内容脚本侧执行世界，`window`、`top`、`event.source`、`contentWindow` 都可能是包装器，而不是页面里的原始 WindowProxy。三家管理器的 frame 上下文里，这些包装器的同一性在旧版没有实测证据；第 0 步已用本地双 origin 探针实测，结果见下表。ADR 旧版把 `event.source === window.top` 直接当安全边界，这个前提不成立。
 
-按管理器/版本的现状如下；这里的 world 指管理器实际注入的 JS 世界（页面主世界 vs 内容脚本隔离世界），默认隔离不等于包装器同一性已证。“实测 world”必须在实现第 0 步填写，未填前不得把任何同一性比较写成已成立。
+按管理器/版本的现状如下；这里的 world 指管理器实际注入的 JS 世界（页面主世界 vs 内容脚本隔离世界）。第 0 步只测身份/端口路径，不代表 v0.2 已支持；实现与真机验收尚未开始。
 
-| 管理器 | 版本 | 配置声明的执行世界 | 实测 world（第 0 步填） | ① frame 识别 top | ② frame 回复 top | ③ top 识别 frame |
-|---|---|---|---|---|---|---|
-| Tampermonkey | 5.5.0 | 内容脚本沙箱（`@sandbox DOM`；`@inject-into` 是 Violentmonkey 专有，TM 忽略） | 待测 | 待测 | 待测 | 待测 |
-| Violentmonkey | 2.50.0 | 内容脚本沙箱 | 待测 | 待测 | 待测 | 待测 |
-| ScriptCat | 1.5.2 | 内容脚本沙箱（需先开两个可选权限） | 待测 | 待测 | 待测 | 待测 |
+| 管理器 | 版本 | 配置声明的执行世界 | 实测 world（2026-12-05，第 0 步） | ① frame 识别 top | ② frame 回复 top | ③ top 识别 frame | ④ 端口探针 |
+|---|---|---|---|---|---|---|---|
+| Tampermonkey | 5.5.0 | 内容脚本沙箱（`@sandbox DOM`；`@inject-into` 是 Violentmonkey 专有，TM 忽略） | `content-sandbox`（`unsafeWindow`/`exportFunction`/`cloneInto` 可见；`wrappedJSObject` 不可见） | true | true | true | true |
+| Violentmonkey | 2.50.0 | 内容脚本沙箱 | `content-sandbox`（`wrappedJSObject`/`unsafeWindow`/`exportFunction` 可见） | true | true | true | true |
+| ScriptCat | 1.5.2 | 内容脚本沙箱（需先开两个可选权限） | `content-sandbox`（`unsafeWindow`/`exportFunction`/`cloneInto` 可见；`wrappedJSObject` 不可见） | true | true | true | true |
+
+> 第 0 步原始报告在 `artifacts/20261205-iframe-probe/results/`：Firefox 163.0a1（BuildID 20261202095609）、geckodriver 0.36.0，本地双 origin `127.0.0.1:18764` / `127.0.0.1:18765`。三家四项均通过，只说明该探针路径可用；在实现和真机验收完成前，不把任何管理器标为已支持。
 
 > `@inject-into` 是 Violentmonkey 专有键；Tampermonkey 不识别并忽略，不能把两者当同等配置。ScriptCat 是否识别以实测为准。
 

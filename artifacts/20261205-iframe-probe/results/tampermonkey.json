@@ -1,0 +1,122 @@
+{
+  "manager": "tampermonkey",
+  "run_id": "tampermonkey-20261205-150818",
+  "started_at": "2026-12-05T15:08:18+0800",
+  "status": "collected",
+  "stage": "reports-collected",
+  "reports": [
+    {
+      "role": "frame",
+      "world": {
+        "world": "content-sandbox",
+        "href": "http://127.0.0.1:18765/frame?run=tampermonkey-20261205-150818",
+        "isTop": false,
+        "directPageMarker": false,
+        "wrappedPageMarker": false,
+        "hasWrappedJSObject": false,
+        "wrappedDiffers": false,
+        "hasUnsafeWindow": true,
+        "hasExportFunction": true,
+        "hasCloneInto": true,
+        "hasGMInfo": true,
+        "hasGM": true
+      },
+      "nonce": "6543b09a616346bda3fded5a305b03da",
+      "sameTop": true,
+      "sameTopError": null,
+      "eventOrigin": "http://127.0.0.1:18764",
+      "sourceReplySent": true,
+      "sourceReplyError": null,
+      "portReplySent": true,
+      "portReplyError": null,
+      "run": "tampermonkey-20261205-150818",
+      "at": 1796454511158
+    },
+    {
+      "role": "top",
+      "world": {
+        "world": "content-sandbox",
+        "href": "http://127.0.0.1:18764/?run=tampermonkey-20261205-150818",
+        "isTop": true,
+        "directPageMarker": false,
+        "wrappedPageMarker": false,
+        "hasWrappedJSObject": false,
+        "wrappedDiffers": false,
+        "hasUnsafeWindow": true,
+        "hasExportFunction": true,
+        "hasCloneInto": true,
+        "hasGMInfo": true,
+        "hasGM": true
+      },
+      "nonce": "6543b09a616346bda3fded5a305b03da",
+      "sourceReply": true,
+      "sourceOrigin": "http://127.0.0.1:18765",
+      "topSawFrame": true,
+      "frameWorld": "content-sandbox",
+      "portReply": true,
+      "portWorld": "content-sandbox",
+      "errors": [],
+      "run": "tampermonkey-20261205-150818",
+      "at": 1796454512707
+    }
+  ],
+  "result": {},
+  "profile": "E:\\Users\\Ibash\\Documents\\ChatGPT\\DOMARCHIA\\tmp\\20261203-step4\\probe-profile-tampermonkey-150818",
+  "addon_id": "firefox@tampermonkey.net",
+  "install_confirm_clicked": true,
+  "tabs": [
+    {
+      "handle": "a5082190-d169-4bd9-93f0-816109d87acb",
+      "url": "http://127.0.0.1:18764/?run=tampermonkey-20261205-150818",
+      "buttons": []
+    },
+    {
+      "handle": "4b5eb226-6f5d-4b99-86f8-21a820d5eb05",
+      "url": "http://127.0.0.1:18764/install",
+      "buttons": []
+    }
+  ],
+  "finished_at": "2026-12-05T15:08:36+0800",
+  "verdict": {
+    "world_top": "content-sandbox",
+    "world_frame": "content-sandbox",
+    "frame_world_detail": {
+      "world": "content-sandbox",
+      "href": "http://127.0.0.1:18765/frame?run=tampermonkey-20261205-150818",
+      "isTop": false,
+      "directPageMarker": false,
+      "wrappedPageMarker": false,
+      "hasWrappedJSObject": false,
+      "wrappedDiffers": false,
+      "hasUnsafeWindow": true,
+      "hasExportFunction": true,
+      "hasCloneInto": true,
+      "hasGMInfo": true,
+      "hasGM": true
+    },
+    "top_world_detail": {
+      "world": "content-sandbox",
+      "href": "http://127.0.0.1:18764/?run=tampermonkey-20261205-150818",
+      "isTop": true,
+      "directPageMarker": false,
+      "wrappedPageMarker": false,
+      "hasWrappedJSObject": false,
+      "wrappedDiffers": false,
+      "hasUnsafeWindow": true,
+      "hasExportFunction": true,
+      "hasCloneInto": true,
+      "hasGMInfo": true,
+      "hasGM": true
+    },
+    "one_frame_sees_top": true,
+    "two_frame_replies_top": true,
+    "three_top_sees_frame": true,
+    "four_port_reply": true,
+    "source_origin": "http://127.0.0.1:18765",
+    "event_origin": "http://127.0.0.1:18764",
+    "top_errors": [],
+    "frame_same_top_error": null,
+    "frame_source_reply_error": null,
+    "frame_port_reply_error": null
+  }
+}
