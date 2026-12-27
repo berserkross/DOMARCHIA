@@ -38,6 +38,9 @@ class AcceptanceTools(unittest.TestCase):
         self.data["observations"]["dual"] = {"hosts": 1, "warning": True, "commands_hidden": True}
         self.data["observations"]["preview"] = dict.fromkeys(qa.PREVIEW, True)
         self.data["observations"]["edits"] = dict.fromkeys(qa.EDIT_CASES, True)
+        self.data["observations"]["console"] = {
+            "cases": dict.fromkeys(qa.CONSOLE_CASES, True), "wide": [1200, 750], "narrow": [780, 560],
+        }
 
     def project(self, expected="standard", **changes):
         return qa.project({**self.data, **changes}, "chrome", "violentmonkey", ["example"],
@@ -65,6 +68,17 @@ class AcceptanceTools(unittest.TestCase):
         ]:
             with self.subTest(setting=setting), self.assertRaises(ValueError):
                 self.project(**setting)
+
+    def test_console_requires_all_cases_and_both_window_sizes(self):
+        record = self.data["observations"]["console"]
+        for changed in [
+            {"narrow": [921, 560]}, {"wide": [920, 720]}, {"narrow": [780, 0]},
+            {"wide": ["1200", 700]}, {"wide": [1200]}, {"unknown": "extra"},
+            {"cases": {"ui-step": True}}, {"cases": {**record["cases"], "ui-step": False}},
+            {"cases": {**record["cases"], "ui-step": 1}},
+        ]:
+            with self.subTest(changed=changed), self.assertRaises(ValueError):
+                self.project(observations={**self.data["observations"], "console": {**record, **changed}})
 
     def test_no_agent_requires_delivery_and_silence(self):
         observed = self.data["observations"]

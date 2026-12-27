@@ -5,13 +5,13 @@ export function pick(host, box, cancel, done) {
   cursor.textContent = "* { cursor: crosshair !important }";
   document.head.append(cursor);
   cancel.hidden = false;
-  function finish() {
+  function finish(selected = false) {
     events.abort();
     cursor.remove();
     cancel.hidden = box.hidden = true;
-    done();
+    done(selected);
   }
-  cancel.addEventListener("click", finish, options);
+  cancel.addEventListener("click", () => finish(), options);
   window.addEventListener("keydown", e => {
     if (e.key === "Escape") { e.preventDefault(); e.stopImmediatePropagation(); finish(); }
   }, options);
@@ -43,7 +43,7 @@ export function pick(host, box, cancel, done) {
       });
       observer.observe(document, { childList: true, subtree: true });
       observer.observe(element, { attributes: true, attributeFilter: ["data-da-selected"] });
-      finish();
+      finish(true);
     }, options);
   }
 }

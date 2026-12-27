@@ -1,14 +1,9 @@
 import { siteWarning } from "./site-warning.js";
+import { isolate } from "./labels.js";
 
 const changeLabels = { add: "新增", edit: "修改", remove: "移除", reset: "还原内置" };
 const fieldLabels = { kind: "命令类型", actionId: "动作", args: "参数", source: "源码", world: "执行域",
   name: "名称", enabled: "启用状态", group: "分组", icon: "图标" };
-
-// Labels and rules come from external JSON. Keep the DOM text-only, including
-// direction controls that could otherwise make an ID appear to belong to a name.
-function isolate(value) {
-  return value.replace(/[\u0000-\u001f\u007f\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]/g, "�");
-}
 
 function download(parent, node, text, filename) {
   const url = URL.createObjectURL(new Blob([text], { type: "application/json" }));

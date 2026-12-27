@@ -15,7 +15,11 @@ export async function showSettings(editor, store, { node, button, refresh, statu
   const section = node(editor, "section");
   const config = await store.load();
   if (!section.isConnected) return;
-  const patterns = node(node(section, "label", "黑名单（每行一个域名或 URL 通配符）"), "textarea");
+  const blacklist = node(section, "label", "启动黑名单");
+  node(blacklist, "small", "每行一个域名或 URL 通配符");
+  const patterns = node(blacklist, "textarea");
+  patterns.spellcheck = false;
+  patterns.dir = "ltr";
   let savedBlacklist;
   const rules = () => patterns.value.split(/\r?\n/).map(s => s.trim()).filter(Boolean);
   const guard = node(section, "div");

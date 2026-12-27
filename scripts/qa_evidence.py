@@ -10,7 +10,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 SUITE = (
     "scripts/qa-step4.py", "scripts/qa_frames.py", "scripts/qa_chrome.py", "scripts/qa_editions.py",
-    "scripts/qa_edits.py",
+    "scripts/qa_edits.py", "scripts/qa_console.py",
     "scripts/qa_evidence.py", "scripts/qa-assets.lock.json", "scripts/fetch-qa-assets.py",
     "artifacts/20261205-iframe-probe/probe.user.js",
 )
@@ -18,9 +18,11 @@ LOCK = json.loads((ROOT / "scripts/qa-assets.lock.json").read_text(encoding="utf
 MANAGERS = {"firefox": tuple(LOCK["managers"]), "chrome": tuple(LOCK["chrome_managers"])}
 EDIT_CASES = ("edit-independent", "edit-blacklist", "edit-scope", "edit-command", "edit-delete",
               "edit-removed", "edit-builtin", "run-stale", "run-confirm", "run-reselect")
+CONSOLE_CASES = ("ui-home", "ui-step", "ui-filter", "ui-apply", "ui-editor",
+                 "ui-preview", "ui-confirm", "ui-narrow", "ui-keyboard", "ui-drag")
 SHARED = (
     "blacklist", "list", "all", "selected", "stale", "sandbox", "navigating", "playing", "inherited",
-    "new_origin", "top_only", "restored", "edition", "migration", "dual", "preview", "edits",
+    "new_origin", "top_only", "restored", "edition", "migration", "dual", "preview", "edits", "console",
 )
 OBSERVATIONS = SHARED + ("reselected", "layers", "excluded", "redirect", "probe")
 LOCAL_OBSERVATIONS = SHARED + ("packets", "requests")
@@ -33,6 +35,19 @@ def suite_digest():
     for name in SUITE:
         digest.update(name.encode() + b"\0" + (ROOT / name).read_text(encoding="utf-8").encode() + b"\0")
     return digest.hexdigest()
+
+
+def check_console_receipt(value):
+    if not isinstance(value, dict) or set(value) != {"wide", "narrow", "cases"}:
+        raise ValueError("缺少桌面界面记录")
+    for key in ("wide", "narrow"):
+        size = value[key]
+        if not isinstance(size, list) or len(size) != 2 or any(type(n) is not int or n <= 0 for n in size):
+            raise ValueError("界面尺寸记录无效")
+    cases = value["cases"]
+    if (not value["narrow"][0] <= 920 < value["wide"][0] or not isinstance(cases, dict)
+            or set(cases) != set(CONSOLE_CASES) or not all(item is True for item in cases.values())):
+        raise ValueError("缺少宽窄窗口对照或界面用例未通过")
 
 
 def project(item, browser, manager, behaviors, sha256, suite, edition, peer_sha256):
@@ -49,6 +64,7 @@ def project(item, browser, manager, behaviors, sha256, suite, edition, peer_sha2
     if sorted(item.get("passed", [])) != sorted(behaviors):
         raise ValueError(name + " 用例缺失或重复")
     observations = item["observations"]
+    check_console_receipt(observations.get("console"))
     local = edition == "noagent"
     peer = "standard" if local else "noagent"
     migration = observations.get("migration") or {}

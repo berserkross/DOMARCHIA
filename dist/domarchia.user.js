@@ -560,13 +560,13 @@
     cursor.textContent = "* { cursor: crosshair !important }";
     document.head.append(cursor);
     cancel.hidden = false;
-    function finish() {
+    function finish(selected = false) {
       events.abort();
       cursor.remove();
       cancel.hidden = box.hidden = true;
-      done();
+      done(selected);
     }
-    cancel.addEventListener("click", finish, options);
+    cancel.addEventListener("click", () => finish(), options);
     window.addEventListener("keydown", (e) => {
       if (e.key === "Escape") {
         e.preventDefault();
@@ -606,7 +606,7 @@
         });
         observer.observe(document, { childList: true, subtree: true });
         observer.observe(element, { attributes: true, attributeFilter: ["data-da-selected"] });
-        finish();
+        finish(true);
       }, options);
     }
   }
@@ -713,6 +713,16 @@ ${source}
     return reset;
   }
 
+  // src/ui/labels.js
+  function isolate(value) {
+    return value.replace(/[\u0000-\u001f\u007f\u061c\u200e\u200f\u2028\u2029\u202a-\u202e\u2066-\u2069]/g, "�");
+  }
+  function riskMessage(id, source) {
+    if (source !== void 0) return "这段代码可能读取页面数据或发起网络请求。请先核对源码。";
+    if (id === "dom:revealPassword") return "将明文显示当前页面的密码。请确认周围无人旁观。";
+    return "请核对本次要运行的动作。";
+  }
+
   // src/ui/backup.js
   var changeLabels = { add: "新增", edit: "修改", remove: "移除", reset: "还原内置" };
   var fieldLabels = {
@@ -726,9 +736,6 @@ ${source}
     group: "分组",
     icon: "图标"
   };
-  function isolate(value) {
-    return value.replace(/[\u0000-\u001f\u007f\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]/g, "�");
-  }
   function download(parent, node, text, filename) {
     const url = URL.createObjectURL(new Blob([text], { type: "application/json" }));
     const link = node(parent, "a");
@@ -967,7 +974,11 @@ ${source}
     const section = node(editor, "section");
     const config = await store.load();
     if (!section.isConnected) return;
-    const patterns = node(node(section, "label", "黑名单（每行一个域名或 URL 通配符）"), "textarea");
+    const blacklist = node(section, "label", "启动黑名单");
+    node(blacklist, "small", "每行一个域名或 URL 通配符");
+    const patterns = node(blacklist, "textarea");
+    patterns.spellcheck = false;
+    patterns.dir = "ltr";
     let savedBlacklist;
     const rules2 = () => patterns.value.split(/\r?\n/).map((s) => s.trim()).filter(Boolean);
     const guard = node(section, "div");
@@ -1115,8 +1126,8 @@ ${source}
   function mediaView(root, session, node) {
     const section = root.querySelector("#media");
     const targets = root.querySelector("#media-targets");
-    const paths = root.querySelector("#media-paths");
-    if (session.localOnly) paths.setAttribute("aria-label", "未处理的嵌入页");
+    const paths2 = root.querySelector("#media-paths");
+    if (session.localOnly) paths2.setAttribute("aria-label", "未处理的嵌入页");
     const clear = root.querySelector("#media-clear");
     const toggle = root.querySelector("#media-toggle");
     const scope = root.querySelector("#media-scope");
@@ -1179,20 +1190,446 @@ ${source}
     }
     return (result) => {
       if (result.type === "media:list") renderItems(result.items);
-      paths.replaceChildren();
+      paths2.replaceChildren();
       for (const { frame, path, state, count, code, stale } of result.diagnostics) {
         const detail = [`iframe ${frame}`, path === "none" ? "未发送" : path, stateText[state]];
         if (count !== void 0) detail.push(count + " 项");
         if (stale) detail.push(stale + " 项已失效");
         if (code) detail.push(code);
-        const row = node(paths, "div", detail.join(" · "));
+        const row = node(paths2, "div", detail.join(" · "));
         Object.assign(row.dataset, { frame, path, state });
         if (count !== void 0) row.dataset.count = count;
       }
-      paths.hidden = !paths.childElementCount;
-      section.hidden = paths.hidden && root.querySelector("#media-selection").hidden;
+      paths2.hidden = !paths2.childElementCount;
+      section.hidden = paths2.hidden && root.querySelector("#media-selection").hidden;
     };
   }
+
+  // src/ui/marks.js
+  var paths = {
+    close: "M6 6l12 12M18 6 6 18",
+    search: "M17 10.5a6.5 6.5 0 1 1-13 0 6.5 6.5 0 0 1 13 0ZM15 15l5 5",
+    pick: "M4 9V5a1 1 0 0 1 1-1h4M15 4h4a1 1 0 0 1 1 1v4M4 15v4a1 1 0 0 0 1 1h4M10 10l11 4-5 2-2 5Z",
+    manage: "M3 7h3m4 0h11M3 17h11m4 0h3M10 7a2 2 0 1 1-4 0 2 2 0 1 1 4 0Zm8 10a2 2 0 1 1-4 0 2 2 0 1 1 4 0Z",
+    terminal: "M4 6l6 6-6 6m8 0h8",
+    settings: "M10 3h4l.6 2.3 2.3 1.3 2.3-.6 2 3.5-1.7 1.7v2.1l1.7 1.7-2 3.5-2.3-.6-2.3 1.3L14 21h-4l-.6-1.8-2.3-1.3-2.3.6-2-3.5 1.7-1.7v-2.1L2.8 9.5l2-3.5 2.3.6 2.3-1.3ZM15 12a3 3 0 1 1-6 0 3 3 0 1 1 6 0Z",
+    "media:rate": "M3.6 18a9.4 9.4 0 1 1 16.8 0M12 14l5-5M6 13h.5M8 8.5l.3.4M12 7v.5M13.4 14a1.4 1.4 0 1 1-2.8 0 1.4 1.4 0 1 1 2.8 0Z",
+    "media:list": "M4 5h16M4 11h8M4 17h6m5-6 6 4-6 4Z",
+    "dom:revealPassword": "M2 12S5.5 5 12 5s10 7 10 7-3.5 7-10 7S2 12 2 12Zm13 0a3 3 0 1 1-6 0 3 3 0 1 1 6 0Z",
+    "dom:outline": "M3 3h4v4H3Zm14 0h4v4h-4ZM3 17h4v4H3Zm14 0h4v4h-4ZM7 5h10M5 7v10m14-10v10M7 19h10",
+    "clipboard:copySelection": "M9 4h6v4H9Zm0 2H6a1 1 0 0 0-1 1v13a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V7a1 1 0 0 0-1-1h-3M9 12h6m-6 4h4",
+    "clipboard:copyHTML": "M7 7l-5 5 5 5m10-10 5 5-5 5M14 4l-4 16",
+    script: "M8 3q-3 0-3 3v3q0 3-3 3 3 0 3 3v3q0 3 3 3m8-18q3 0 3 3v3q0 3 3 3-3 0-3 3v3q0 3-3 3M10 12h.1m4 0h.1",
+    action: "M12 3l9 9-9 9-9-9ZM9 12h6m-3-3v6",
+    warning: "M12 3 2 20h20ZM12 9v5m0 3v.1"
+  };
+  function glyph(name) {
+    return `<svg class="glyph" width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true"
+    stroke="currentColor" stroke-width="1.65" stroke-linejoin="round" stroke-linecap="round">
+    <path d="${paths[name] ?? paths.action}"/></svg>`;
+  }
+  function markCommand(button, command) {
+    const ns = "http://www.w3.org/2000/svg";
+    const icon = document.createElementNS(ns, "svg");
+    const path = document.createElementNS(ns, "path");
+    icon.setAttribute("viewBox", "0 0 24 24");
+    icon.setAttribute("class", "glyph");
+    icon.setAttribute("aria-hidden", "true");
+    path.setAttribute("d", paths[command.actionId ?? command.id] ?? paths[command.kind] ?? paths.action);
+    icon.append(path);
+    button.prepend(icon);
+  }
+  var crest = `<svg class="crest" width="42" height="46" viewBox="0 0 48 52" aria-hidden="true"
+  fill="none" stroke="currentColor" stroke-width="1.5">
+  <path d="M5 42V23a19 19 0 0 1 38 0v19M9 42V23a15 15 0 0 1 30 0v19M14 42V25a10 10 0 0 1 20 0v17"/>
+  <path d="M2 45h44M6 49h36M3 23h13m16 0h13M3 27h13m16 0h13M3 41h13m16 0h13M24 0v11"/>
+  <path d="M24 20 26 26 31 28 26 30 24 36 22 30 17 28 22 26Z" stroke="none" fill="currentColor"/>
+  <path d="M24 35v9m-4-3v-3m8 3v-3" stroke-width="1"/>
+</svg>`;
+  var arch = `<path d="M0 96V49a19 19 0 0 1 38 0v47M3 96V49a16 16 0 0 1 32 0v47M6 96V49a13 13 0 0 1 26 0v47M0 48h7m24 0h7M0 51h7m24 0h7M19 26v9M5 35l5 5m23-5-5 5"/>`;
+  var arcade = `<svg class="arcade" viewBox="0 0 320 96" aria-hidden="true"
+  stroke="currentColor" stroke-width=".85" fill="none">
+  <g opacity=".4">
+    <circle cx="171" cy="80" r="74"/><circle cx="171" cy="80" r="68"/>
+    <path d="M0 80h320M68 49h200M171 0v94M94 8l154 88M248 8 94 96M18 90h290M50 27h225" stroke-dasharray="2 4"/>
+  </g>
+  <g opacity=".9">
+    <path d="M117 96V44L171 12l54 32v52M114 44h114M127 44l44-26 44 26M117 48h108"/>
+    <path d="M139 96V81a32 32 0 0 1 64 0v15m-59 0V81a27 27 0 0 1 54 0v15M131 48v48m80-48v48M136 81h11m48 0h11M136 84h11m48 0h11"/>
+    <path d="M171 22l2.2 6.8L180 31l-6.8 2.2L171 40l-2.2-6.8L162 31l6.8-2.2Z" fill="currentColor"/>
+  </g>
+  <g opacity=".68">
+    ${[3, 41, 79, 225, 263].map((x) => `<g transform="translate(${x} 25)">${arch}</g>`).join("")}
+    <path d="M0 51h117m108 0h95M0 54h117m108 0h95M113 44h9v52m98 0V44h9"/>
+  </g>
+</svg>`;
+
+  // src/ui/rate-control.js
+  function adjacentRate(value, direction, validate) {
+    if (!Number.isFinite(value)) return null;
+    const step = direction < 0 ? Math.ceil(value * 4) - 1 : Math.floor(value * 4) + 1;
+    return validate(step / 4) ? step / 4 : null;
+  }
+  function rateControl(row, label, input, validate, button) {
+    const control = document.createElement("div");
+    control.className = "rate-control";
+    row.append(control);
+    input.setAttribute("aria-label", "倍速");
+    input.setAttribute("aria-describedby", "rate-hint");
+    label.replaceChildren(input, "×");
+    function step(direction, name, symbol) {
+      const target = button(control, symbol, () => {
+        const next = adjacentRate(input.valueAsNumber, direction, validate);
+        if (next !== null) input.value = next;
+        sync();
+      });
+      target.setAttribute("aria-label", name);
+      target.title = name;
+      return target;
+    }
+    const lower = step(-1, "降低倍速", "−");
+    control.append(label);
+    const higher = step(1, "提高倍速", "+");
+    function sync() {
+      lower.disabled = adjacentRate(input.valueAsNumber, -1, validate) === null;
+      higher.disabled = adjacentRate(input.valueAsNumber, 1, validate) === null;
+    }
+    input.oninput = sync;
+    sync();
+  }
+
+  // src/ui/styles.js
+  var styles = `
+:host{
+  all:initial;direction:ltr;color-scheme:dark;
+  --ink:#10171e;--panel:#141e27;--elev:#1b2933;--well:#0c131a;--edge:#31404a;
+  --text:#f2f2ea;--muted:#adbcc4;--gold:#eac790;--brass:#b49b71;--mint:#94dbbe;
+  --alert:#ffb291;--mono:Consolas,"SFMono-Regular",monospace;
+  font:14px/1.55 "Segoe UI","Microsoft YaHei UI","Microsoft YaHei",system-ui,sans-serif;
+  color:var(--text);text-align:left;letter-spacing:normal
+}
+*,*::before,*::after{box-sizing:border-box}
+*{scrollbar-width:thin;scrollbar-color:#55626a transparent;scroll-margin:10px}
+[hidden]{display:none!important}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+svg{flex:none;display:block;pointer-events:none}
+.glyph{width:18px;height:18px;stroke:currentColor;stroke-width:1.65;stroke-linecap:round;stroke-linejoin:round;fill:none}
+dialog,button,input,textarea,select{font:inherit;color:inherit}
+button,input,textarea,select{max-width:100%;min-width:0;border:1px solid var(--edge);border-radius:8px}
+button{
+  display:inline-flex;align-items:center;justify-content:center;gap:8px;
+  background:var(--elev);padding:8px 13px;min-height:37px;line-height:1.4;
+  overflow-wrap:anywhere;cursor:pointer;font-weight:500;user-select:none;
+  transition:background-color .13s,border-color .13s,color .13s,box-shadow .13s
+}
+button:enabled:hover{background-color:#283945;border-color:#5b707b;color:white}
+button:enabled:active{box-shadow:inset 0 0 0 20px #0002}
+button:disabled{opacity:.5;cursor:not-allowed}
+button.icon{width:32px;min-height:32px;height:32px;flex:none;padding:0;background:none;border-color:transparent;color:var(--muted)}
+:is(button,input,select,textarea,summary,pre,[tabindex]):focus-visible{outline:2px solid var(--gold);outline-offset:2px}
+input,textarea,select{background:var(--well);padding:7px 10px}
+input::placeholder,textarea::placeholder{color:#899ba8;opacity:1}
+select,summary{cursor:pointer}
+input[type=color]{width:34px;height:30px;padding:3px;cursor:pointer;border-radius:6px}
+input[type=color]::-webkit-color-swatch-wrapper{padding:0}
+input[type=color]::-webkit-color-swatch{border:0;border-radius:3px}
+input[type=checkbox]{width:16px;height:16px;flex:none;margin:0;accent-color:var(--gold);cursor:pointer}
+small{font-size:13px;color:var(--muted)}
+strong{font-weight:600}
+p{margin:0}
+::selection{background:#795b36;color:#fff}
+#box{position:fixed;z-index:2147483647;outline:2px solid #f3bd6b;box-shadow:0 0 0 3px #151b22;pointer-events:none}
+#orb,#cancel{
+  position:fixed;bottom:20px;right:20px;z-index:2147483647;
+  background:#12202a;color:var(--gold);border-color:#a9916b;
+  box-shadow:0 6px 19px #0004,0 1px 4px #0005
+}
+#orb{
+  border-radius:50%;width:56px;height:56px;touch-action:none;cursor:grab;
+  background:radial-gradient(circle at 50% 25%,#283d48,#101922 77%);
+  padding:4px 0 0;font:600 19px/1 "STSong",SimSun,serif
+}
+#orb svg{position:absolute;inset:0;width:100%;height:100%;stroke-width:1.1}
+#orb:hover,#cancel:hover{color:#fff2cf;border-color:#ffe4b3;box-shadow:0 6px 20px #0006,0 0 0 3px #efcc943d}
+#orb:active{cursor:grabbing}
+#orb[data-conflict]{background:#862f21;color:#fff5e7;padding:0;font:700 26px system-ui}
+dialog{
+  width:min(548px,95vw);max-width:calc(100vw - 16px);max-height:min(810px,94vh);
+  background:var(--ink);padding:0;border-radius:18px;border:1px solid #52606a;
+  overflow:hidden;box-shadow:0 30px 90px #03081180,0 5px 20px #02050b52
+}
+dialog[open]{display:flex;flex-direction:column}
+dialog::backdrop{background:rgba(6,11,18,.54)}
+header,footer,nav{display:flex;align-items:center;flex:none;gap:10px}
+#masthead{
+  isolation:isolate;position:relative;min-height:83px;padding:14px 20px 14px 23px;
+  overflow:hidden;border-bottom:1px solid #cdb48738;
+  background:radial-gradient(ellipse at 78% 160%,#b7955c29,transparent 65%),linear-gradient(105deg,#1d2b34,#14202a 68%,#18232c)
+}
+.crest{width:37px;height:42px;color:var(--gold);margin-right:3px}
+.arcade{position:absolute;z-index:-1;right:23px;bottom:-1px;height:100%;color:#ecd0a2;opacity:.48;mask-image:linear-gradient(90deg,transparent,#000 44%,#000 78%,transparent)}
+#masthead strong{font:normal 22px/1.2 Georgia,"Times New Roman",serif;color:#fae6bf;letter-spacing:.13em}
+#edition{font-size:12px;line-height:20px;flex:none;color:var(--gold);border:1px solid #e7c38757;background:#262c2b;padding:0 7px;border-radius:5px}
+#edition[data-kind=noagent]{background:#183136;color:var(--mint);border-color:#80bca66b}
+#close{margin-left:auto;background:#10171e69}
+#dual-warning{margin:18px 22px}
+#console[data-conflict] > :not(header,#dual-warning){display:none!important}
+#console:not([data-conflict]){height:min(574px,94vh)}
+#console.editing:not([data-conflict]),#console:not([data-conflict]):has(#media:not([hidden])){height:min(686px,94vh)}
+#workspace{display:grid;flex:1;min-height:0;grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr)}
+#launcher,#drawer{display:flex;flex-direction:column;min-width:0;min-height:0}
+#tools{display:flex;gap:10px;padding:19px 22px 9px;flex:none}
+#query{
+  position:relative;flex:1;min-width:0;display:flex;align-items:center;gap:9px;color:var(--muted);
+  padding:0 5px 0 12px;background:var(--well);border:1px solid var(--edge);border-radius:9px
+}
+#query:focus-within{border-color:var(--brass);box-shadow:0 0 0 2px #e3be7f17;color:var(--gold)}
+#search{flex:1;background:none;border:0;outline:0;height:40px;padding:0 38px 0 0;color:var(--text);font-size:15px}
+#clear-search{position:absolute;right:5px;top:4px}
+#pick{flex:none;padding-inline:16px}
+#pick .glyph,nav .glyph{color:var(--gold)}
+#results{padding:0 22px 19px;overflow:auto;overscroll-behavior:contain;min-height:0;flex:1 1 auto}
+.section-title{display:flex;align-items:center;gap:10px;margin:12px 0 9px;font-size:13px;font-weight:600;letter-spacing:.09em;color:var(--gold)}
+.section-title::before{content:"";width:5px;height:5px;border:1px solid currentColor;transform:rotate(45deg);margin-left:2px}
+.section-title::after{content:"";flex:1;height:1px;background:linear-gradient(to right,#b69c7152,#b69c710c)}
+#media-mode,#command-count{order:1;font-weight:400;letter-spacing:0;color:var(--muted)}
+#command-count{font:13px var(--mono)}
+#command-heading{margin-top:17px}
+#empty{display:grid;justify-items:center;gap:8px;padding:60px 8px 10px;text-align:center}
+#empty .glyph{width:33px;height:33px;margin:0 0 4px;color:var(--gold);stroke-width:1.2}
+#empty strong{font-size:16px}
+#media-heading[hidden]~#media{display:none}
+#media-actions,.row,.row label,.rate-control{display:flex;gap:8px;align-items:center}
+#media-actions,.row{flex-wrap:wrap}
+#media-actions .row{flex:1 0 120px;min-width:0}
+#media-actions .rate{flex:2.2 1 275px}
+#media-actions .row>button{min-height:42px;flex:1}
+.rate>button,#editor>button.primary,#backup button:last-child,#save-blacklist:not(:disabled){
+  border-color:#f0d7a6;color:#241c12;background-color:var(--gold);font-weight:600
+}
+.rate>button:enabled:hover,#editor>button.primary:enabled:hover,#backup button:last-child:enabled:hover,#save-blacklist:enabled:hover{
+  background:#f9ddb0;color:#18140d;border-color:#ffe6ba
+}
+.rate-control{gap:0;background:var(--well);border:1px solid var(--edge);border-radius:8px;justify-content:center;height:42px}
+.rate-control button{background:none;color:var(--gold);border-color:transparent;width:33px;padding:0;font-size:20px;font-weight:400}
+.rate-control input{width:53px;text-align:center;background:none;border:0;padding:0;font:600 16px/30px var(--mono);color:var(--text);appearance:textfield}
+.rate-control input::-webkit-inner-spin-button,.rate-control input::-webkit-outer-spin-button{-webkit-appearance:none;margin:0}
+.rate-control label{gap:0;color:var(--muted);margin-right:4px}
+#commands{border:1px solid var(--edge);border-radius:11px;background:var(--panel)}
+#commands:empty{display:none}
+#commands .row{padding:4px 13px 4px 5px;gap:12px;min-height:49px}
+#commands .row:not([hidden])~.row,#editor .row+.row{border-top:1px solid var(--edge)}
+#commands .row>button,#editor .row>button:first-child{
+  background:transparent;border-color:transparent;text-align:left;justify-content:flex-start;
+  padding:8px 10px;flex:1 1 100px;min-width:0;gap:13px
+}
+#commands .row>button{font-size:15px;min-height:40px}
+#commands .row>button:hover,#editor .row>button:first-child:hover{background:#263641;color:var(--gold)}
+#commands .glyph,#editor .row .glyph{color:#b6c9d1}
+#commands .row label{font-size:13px;color:var(--muted);gap:6px}
+#commands input[type=number]{width:57px;height:30px;font:14px var(--mono);padding:3px 5px;color:var(--text)}
+#commands .risk{padding:1px 7px;color:var(--alert);border:1px solid #e5997138;border-radius:5px;background:#482c264f;font-size:12px}
+#commands .row>button:has(.caution){display:block}
+#commands .caution{margin-right:9px;color:var(--alert);font:17px/1 "Segoe UI Symbol",sans-serif;white-space:pre}
+#commands button:only-child::after{content:"";margin-left:auto;width:7px;height:7px;border:solid var(--muted);border-width:1px 1px 0 0;transform:rotate(45deg);opacity:0}
+#commands button:only-child:is(:hover,:focus-visible)::after{opacity:1}
+nav{padding:10px 15px;gap:3px;background:#131e27;border-top:1px solid var(--edge)}
+nav button{flex:1;min-height:39px;background:transparent;color:#c4d0d6;border-color:transparent;padding-inline:6px}
+nav button[aria-expanded=true]{color:var(--gold);border-color:#7d6b50;background:#34312c}
+output{display:block;flex:none;white-space:pre-wrap;overflow-wrap:anywhere;overflow:auto;max-height:16vh;
+  padding:10px 22px;color:var(--mint);background:#132c29;border-top:1px solid #2b514b}
+output[data-tone=error]{color:var(--alert);background:#33241e;border-color:#684534}
+output:empty{display:none}
+
+/* Media results and per-frame state */
+#media{padding:11px 0 0}
+#media header{gap:7px;flex-wrap:wrap;margin:0 0 8px}
+#media-scope{flex:1 0 130px;color:var(--text)}
+#media header button{font-size:13px;padding:5px 9px;min-height:31px}
+#media-targets,#media-paths{overflow:auto;overscroll-behavior:contain;max-height:27vh}
+#media-targets{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,186px),1fr));gap:8px}
+fieldset{margin:0;min-width:0;border:1px solid var(--edge);padding:10px 13px 13px;border-radius:10px}
+legend{font-weight:600;color:var(--gold);padding:0 6px}
+#media fieldset{padding:4px 7px 6px;font-size:13px}
+#media label,.site-warning label{display:flex;align-items:center;gap:8px;padding:6px;cursor:pointer;border-radius:5px}
+#media label:has(:checked){color:var(--mint);background:#213839}
+#media label:hover{background:var(--elev)}
+#media .hint{display:block;color:var(--alert);padding:2px 6px}
+#media-paths{margin-top:8px;max-height:13vh;color:var(--muted);font-size:13px}
+#media-paths div{padding:3px 8px;border-left:2px solid #4e806e}
+#media-paths div:not([data-state=ack]){border-color:#af7645;color:var(--alert)}
+
+/* The editor scrolls independently of the commands. */
+#console.editing:not([data-conflict]){width:min(1016px,96vw)}
+.editing #workspace{grid-template-columns:minmax(0,1.1fr) minmax(0,1fr)}
+#drawer{border-left:1px solid var(--edge);background:var(--panel)}
+#drawer header{padding:15px 19px 12px;justify-content:space-between;border-bottom:1px solid var(--edge)}
+#view-title{font-size:16px;letter-spacing:.07em}
+#editor{padding:16px 20px 22px;overflow:auto;overscroll-behavior:contain;min-height:0}
+#editor>small,#editor fieldset small{display:block;line-height:1.6;margin:8px 0}
+#editor fieldset{margin-top:20px;background:var(--ink)}
+#editor :is(input:not([type=checkbox]),textarea,select){display:block;width:100%;margin-top:6px}
+#editor :is(label,fieldset>select){display:block;color:#c6d1d7;margin-bottom:12px}
+#editor :is(input,textarea,select){color:var(--text)}
+#editor>button+button{margin-left:8px}
+#editor label>small{display:block;margin-top:3px}
+#editor .row{gap:6px;padding:6px 0}
+#editor .row:first-of-type{margin-top:13px;border-top:1px solid var(--edge)}
+#editor .row button:last-child{font-size:13px;min-height:32px;padding:5px 11px}
+#editor .row[data-enabled=false]>button:first-child{color:var(--muted);text-decoration:line-through}
+#editor .row button.remove{color:var(--alert)}
+#editor input[type=color]{padding:5px;max-width:130px;height:40px}
+#editor input[type=file]{padding:6px;font-size:13px}
+#editor input::file-selector-button{border:0;border-radius:4px;padding:6px 10px;margin-right:10px;background:#293b47;color:var(--text);cursor:pointer}
+#editor #backup>label{margin-top:12px}
+#editor textarea{min-height:90px;line-height:1.6;resize:vertical}
+#editor .code,#editor #backup-json{font:14px/1.55 var(--mono);tab-size:2}
+#editor .code{min-height:min(220px,35vh)}
+#scope-feedback:not(:empty){margin-top:10px;color:var(--mint)}
+#scope-feedback[data-state=error]{color:var(--alert)}
+
+/* Reviews and confirmations */
+textarea,pre,code{font-family:var(--mono)}
+textarea,pre{display:block;width:100%;white-space:pre-wrap;overflow-wrap:anywhere}
+pre{font-size:14px;line-height:1.6;overflow:auto;overscroll-behavior:contain;user-select:text;tab-size:2;
+  background:var(--well);border:1px solid var(--edge);border-radius:8px;padding:12px;color:var(--text)}
+#restore-preview,#confirm{width:min(558px,95vw);overflow-wrap:anywhere}
+#restore-preview header,#confirm header{padding:17px 22px;background:var(--panel);border-bottom:1px solid var(--edge);font-size:17px}
+#restore-preview header small{margin-left:auto}
+#restore-preview article{padding:16px 22px;overflow:auto;overscroll-behavior:contain}
+#restore-notice,#dual-warning,.edit-conflict,.site-warning{padding:12px 14px;border-radius:9px;border:1px solid #74513b;
+  background:#32251f;color:#f5d4ba;line-height:1.65;overflow-wrap:anywhere}
+#restore-notice strong,#dual-warning,.site-warning strong,.edit-conflict strong{display:block;color:#ffbd8c}
+#restore-notice[data-same]{color:var(--mint);background:#14332e;border-color:#305a4d}
+.site-warning,.edit-conflict{margin:12px 0}
+#editor .site-warning label,.site-warning label{display:flex;margin:8px 0 0;padding:6px 0;color:#ffe2b5;font-weight:600}
+.site-warning input{margin:0}
+.edit-conflict pre{margin:8px 0 0;max-height:24vh}
+.edit-conflict button{margin-top:9px}
+.edit-conflict small{display:block;margin-top:8px;color:var(--alert)}
+summary{font-weight:600;cursor:pointer;color:var(--gold);padding-block:4px}
+#restore-preview details,#restore-preview p{margin:11px 0}
+#restore-preview details div{padding:7px 0;border-bottom:1px solid var(--edge)}
+#restore-preview details small{display:block}
+#restore-preview :is(code,bdi){unicode-bidi:isolate;word-break:break-word}
+#restore-preview code{font-size:13px;color:var(--muted)}
+#restore-preview details :is(strong,span){color:var(--alert)}
+footer{border-top:1px solid var(--edge);padding:14px 22px;flex-wrap:wrap;gap:8px}
+#restore-cancel,#deny{margin-right:auto}
+#confirm header{color:var(--alert);background:#31231e;border-color:#774c37}
+#confirm .glyph{width:21px;height:21px}
+#confirm-world{font:14px/1.5 var(--mono);margin-left:auto}
+#confirm p{flex:none;margin:16px 22px 8px;line-height:1.55}
+#confirm-name{margin:0 22px 16px;max-height:4.6em;overflow:auto;color:var(--gold);font-weight:600}
+#confirm pre{max-height:40vh;margin:0 22px 18px;width:auto}
+#allow,#restore-apply{background:#963c28;color:white;border-color:#c15d45}
+#allow:hover,#restore-apply:enabled:hover{background:#ad432d;border-color:#e47e53}
+
+/* Allow a narrow desktop window or large browser zoom without hiding controls. */
+@media(max-width:920px){
+  #console.editing:not([data-conflict]){width:min(548px,95vw)}
+  .editing #workspace{grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr) auto}
+  .editing #drawer{grid-row:1;border-left:0}
+  .editing #tools,.editing #results{display:none}
+}
+@media(max-height:610px){
+  #masthead{min-height:54px;padding-block:8px}
+  #masthead .crest{height:32px}
+  #tools{padding-block:11px 4px}
+  nav{padding-block:6px}
+  #editor .code{min-height:105px}
+}
+@media(max-width:520px){
+  #masthead{padding:10px 12px;min-height:64px;gap:7px}
+  #masthead strong{font-size:17px;letter-spacing:.08em}
+  .crest{width:26px;margin:0}
+  .arcade{opacity:.2}
+  #tools,#results,#editor,footer{padding-inline:12px}
+  #pick,nav button{gap:5px;padding-inline:7px}
+  #media-actions .row{flex-basis:100%}
+  .section-title{letter-spacing:0}
+  #media-mode{font-size:12px;max-width:60%}
+  #commands .row{gap:6px}
+}
+@media(prefers-reduced-motion:reduce){button{transition:none}}
+@media(forced-colors:active){
+  button,.rate-control,#query,#orb,dialog{border:1px solid ButtonText}
+  :focus-visible,#query:focus-within{outline:2px solid Highlight}
+  nav button[aria-expanded=true]{border:2px solid Highlight}
+  .arcade{display:none}
+}
+`;
+
+  // src/ui/shell.js
+  var shell = `<style>${styles}</style>
+<button id="orb" aria-label="打开 DOMARCHIA" aria-haspopup="dialog">
+  <svg viewBox="0 0 56 56" fill="none" stroke="currentColor" aria-hidden="true">
+    <circle cx="28" cy="28" r="25" opacity=".5"/>
+    <path d="M10 43V26a18 18 0 0 1 36 0v17M8 26h5m30 0h5M8 42h40M14 45h28"/>
+    <path d="m28 5 1.4 3.6L33 10l-3.6 1.4L28 15l-1.4-3.6L23 10l3.6-1.4Z" fill="currentColor"/>
+  </svg><span>域</span>
+</button>
+<div hidden id="box"></div>
+<button hidden id="cancel">${glyph("close")}取消选取</button>
+<dialog id="console" aria-label="DOMARCHIA">
+  <header id="masthead">
+    ${arcade}${crest}<strong>DOMARCHIA</strong><span id="edition"></span>
+    <button class="icon" id="close" aria-label="关闭" title="关闭 (Esc)">${glyph("close")}</button>
+  </header>
+  <div id="dual-warning" role="alert" hidden>检测到重复启动，面板已暂停。标准版仍可能在子页运行代理。请在脚本管理器中只启用一个版本，然后刷新页面。</div>
+  <div id="workspace">
+    <section id="launcher" aria-label="命令面板">
+      <div id="tools">
+        <div id="query">${glyph("search")}
+          <input id="search" aria-label="搜索命令" placeholder="搜索命令名称或 ID" autocomplete="off" spellcheck="false">
+          <button class="icon" id="clear-search" aria-label="清空搜索" title="清空搜索" hidden>${glyph("close")}</button>
+        </div>
+        <button id="pick">${glyph("pick")}选取元素</button>
+      </div>
+      <div id="results">
+        <div class="section-title" id="media-heading"><span>媒体控制</span><span id="media-mode" hidden></span></div>
+        <span class="sr" id="rate-hint">0.25 至 4，点击媒体倍速按钮应用</span>
+        <div id="media-actions"></div>
+        <section id="media" hidden aria-label="媒体控制">
+          <div id="media-selection" hidden>
+            <header><span id="media-scope" aria-live="polite"></span>
+              <button id="media-clear">清空选择</button>
+              <button id="media-toggle" aria-controls="media-targets" aria-expanded="true">收起</button>
+            </header>
+            <div id="media-targets"></div>
+          </div>
+          <div id="media-paths" aria-label="最近一次跨源请求"></div>
+        </section>
+        <div class="section-title" id="command-heading"><span>页面命令</span><span id="command-count"></span></div>
+        <div id="commands"></div>
+        <div id="empty" role="status" hidden>
+          ${glyph("search")}<strong id="empty-text"></strong><small id="empty-help"></small>
+        </div>
+      </div>
+      <nav aria-label="工具">
+        <button id="manage" aria-expanded="false" aria-controls="drawer">${glyph("manage")}管理按钮</button>
+        <button id="terminal" aria-expanded="false" aria-controls="drawer">${glyph("terminal")}命令行</button>
+        <button id="settings" aria-expanded="false" aria-controls="drawer">${glyph("settings")}配置</button>
+      </nav>
+    </section>
+    <aside id="drawer" aria-labelledby="view-title" hidden>
+      <header><strong id="view-title"></strong>
+        <button class="icon" id="fold" title="收起编辑区" aria-label="收起编辑区">${glyph("close")}</button>
+      </header>
+      <section id="editor" hidden></section>
+    </aside>
+  </div>
+  <output role="status"></output>
+</dialog>
+<template>
+  <dialog id="confirm" aria-label="危险操作确认" aria-describedby="confirm-world confirm-detail confirm-name">
+    <header>${glyph("warning")}<strong>危险操作</strong><span id="confirm-world"></span></header>
+    <p id="confirm-detail"></p>
+    <bdi id="confirm-name" tabindex="0"></bdi>
+    <pre tabindex="0" dir="ltr"></pre>
+    <footer><button id="deny" autofocus>取消</button><button id="allow">仅执行这一次</button></footer>
+  </dialog>
+</template>`;
 
   // src/ui/panel.js
   function mountPanel(registry, store, session) {
@@ -1200,96 +1637,7 @@ ${source}
     if (!document.dispatchEvent(new Event(claim, { cancelable: true }))) return;
     const host = document.body.appendChild(document.createElement("div"));
     const root = host.attachShadow({ mode: "closed" });
-    root.innerHTML = `<style>
-    :host{all:initial} *{box-sizing:border-box} [hidden]{display:none!important}
-    button,input,select,dialog{font:15px system-ui;color:#162a30}button{cursor:pointer}
-    #orb,#cancel{position:fixed;right:18px;bottom:18px;z-index:2147483647;background:#135d59;color:white;border:0;padding:12px}
-    #orb{border-radius:50%;width:54px;height:54px;touch-action:none}
-    dialog{width:min(470px,95vw);max-height:85vh;border:1px solid #829997;border-radius:12px;padding:18px;background:#fff}
-    dialog::backdrop{background:#10232266} header,.row,footer{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:8px 0}
-    header strong,.row button:first-child{flex:1} button,input,select{padding:6px;border:1px solid #b8c9c6;border-radius:5px}
-    header strong{display:flex;align-items:center;flex-wrap:wrap;gap:8px;letter-spacing:.03em}
-    #edition{font:600 12px/1.7 system-ui;background:#e2f4ef;color:#135d59;border-radius:5px;padding:1px 7px}
-    #edition[data-kind="noagent"]{background:#e9eefc;color:#26478c}
-    #dual-warning{font:14px/1.6 system-ui;background:#fff3d8;color:#674507;padding:12px;border-radius:7px}
-    dialog[data-conflict] > :not(header,#dual-warning){display:none!important}
-    #orb[data-conflict]{background:#96420c;font-weight:bold}
-    .row input{width:70px} #search{width:100%} #box{position:fixed;outline:2px solid #007969;pointer-events:none;z-index:2147483647}
-    textarea,pre{display:block;width:100%;min-height:5em;white-space:pre-wrap;overflow-wrap:anywhere;font:14px monospace}
-    pre{max-height:40vh;overflow:auto} #editor label{display:block;margin:8px 0} output{white-space:pre-wrap;overflow-wrap:anywhere}
-    button{background:#f6f8f8} button:enabled:hover{background:#e4eeec;border-color:#648b85}
-    button:focus-visible,input:focus-visible{outline:2px solid #007969;outline-offset:1px}
-    .row label{display:flex;align-items:center;gap:5px;font:14px system-ui}
-    #media-actions{display:flex;gap:8px;flex-wrap:wrap} #media-actions .row{flex:1 0 auto;margin:8px 0}
-    #media-actions .rate{flex-grow:2} #media-actions .rate button{background:#135d59;color:white;border-color:#135d59}
-    #media-actions .rate button:hover{background:#0b4744} #media-actions button{overflow-wrap:anywhere}
-    #results output{background:#eaf5f1;color:#184c48;padding:7px 10px;border-radius:6px}
-    #media-mode{display:block;color:#135d59;font:600 13px/1.5 system-ui;margin-top:6px}
-    #editor fieldset{min-width:0;margin:12px 0;border:1px solid #b8c9c6;border-radius:6px;font:14px system-ui}
-    #editor fieldset small{display:block;margin:6px 0;font:13px/1.5 system-ui;color:#425859}
-    #editor fieldset select{width:100%}
-    #scope-feedback:not(:empty){margin-top:6px;color:#135d59}
-    #scope-feedback[data-state="error"]{color:#982b15}
-    .edit-conflict{margin:10px 0;padding:12px;background:#fff3df;color:#66380a;border-left:3px solid #ac5618;
-      border-radius:0 8px 8px 0;font:14px/1.55 system-ui;overflow-wrap:anywhere}
-    .edit-conflict strong{display:block;margin-bottom:4px}
-    .edit-conflict summary{color:#135d59;cursor:pointer;font-weight:600;margin-top:6px}
-    .edit-conflict pre{margin:6px 0 0;min-height:0;max-height:24vh;background:white;color:#162a30;
-      padding:8px;border-radius:4px;overscroll-behavior:contain;user-select:text}
-    .edit-conflict button{margin-top:9px;color:#733808;background:#fff;border-color:#ccab82}
-    .edit-conflict:focus-visible{outline:2px solid #ac5618;outline-offset:2px}
-    #backup input[type=file]{max-width:100%}
-    #backup button:last-child{background:#135d59;color:white;border-color:#135d59}
-    #restore-preview{width:min(520px,95vw);padding:0;overflow:hidden}
-    #restore-preview[open]{display:flex;flex-direction:column}
-    #restore-preview header,#restore-preview footer{padding:13px 18px;margin:0;flex-shrink:0}
-    #restore-preview header{border-bottom:1px solid #d2dedb}
-    #restore-preview article{padding:16px 18px;overflow:auto;overscroll-behavior:contain;font:14px/1.55 system-ui}
-    #restore-preview footer{border-top:1px solid #d2dedb}
-    #restore-cancel{margin-right:auto}
-    #restore-apply{background:#923817;border-color:#923817;color:white}
-    #restore-apply:hover{background:#70270e}
-    #restore-preview details,#restore-preview p{margin:10px 0}
-    #restore-preview summary{cursor:pointer;font-weight:600;color:#135d59}
-    #restore-preview details div{padding:5px 8px;overflow-wrap:anywhere;border-bottom:1px solid #e2eeec}
-    #restore-preview code{font-size:12px;color:#425859}
-    #restore-preview details small{display:block;color:#69401e}
-    #restore-notice{background:#fff4de;color:#693d09;border-radius:7px;padding:10px 12px}
-    #restore-notice[data-same]{background:#eaf5f1;color:#184c48}
-    .site-warning{margin:10px 0;padding:10px 12px;background:#fff0e9;border-left:3px solid #973715;
-      font:14px/1.55 system-ui;color:#70270e;overflow-wrap:anywhere}
-    .site-warning label,#editor .site-warning label{display:flex;align-items:center;gap:6px;margin:8px 0 0}
-    .site-warning input{width:17px;height:17px;accent-color:#923817}
-    #restore-apply:disabled,#save-blacklist:disabled{background:#e4e9e8;color:#465958;border-color:#c2cecc;cursor:not-allowed}
-    #media{font:14px/1.5 system-ui;color:#162a30;border-bottom:1px solid #d2dedb;padding:0 0 8px}
-    #media-scope{font-weight:600;flex:1} #media header button{padding:4px 8px;font-size:13px}
-    #media-clear:disabled{opacity:.58;cursor:default}
-    #media-targets,#media-paths{max-height:30vh;overflow:auto;overscroll-behavior:contain}
-    #media-targets{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,186px),1fr));gap:6px}
-    #media fieldset{min-width:0;margin:0;padding:4px 6px;border:1px solid #b8c9c6;border-radius:6px}
-    #media legend{color:#135d59;font-weight:600} #media label{display:flex;align-items:center;gap:6px;cursor:pointer;padding:4px}
-    #media input{accent-color:#135d59;width:16px;height:16px} #media label:has(:checked){background:#e2f4ef}
-    #media .hint{display:block;background:#fff1ca;color:#744200;padding:3px 6px;border-radius:4px}
-    #media-paths{margin-top:6px;max-height:12vh;font-size:13px;color:#425859} #media-paths div:not([data-state="ack"]){color:#914813}
-    output{display:block;font:14px/1.5 system-ui;color:#162a30}
-  </style><button id="orb" aria-label="打开 DOMARCHIA">域</button><div hidden id="box"></div>
-  <button hidden id="cancel">取消选取</button><dialog aria-label="DOMARCHIA"><header><strong>DOMARCHIA <span id="edition"></span></strong>
-  <button id="close">关闭</button></header>
-  <div id="dual-warning" role="alert" hidden>检测到重复启动，面板已暂停。标准版仍可能在子页运行代理。请在脚本管理器中只启用一个版本，然后刷新页面。</div>
-  <input id="search" aria-label="搜索命令" placeholder="搜索命令">
-  <div id="results"><span id="media-mode" hidden></span><div id="media-actions"></div>
-  <section id="media" hidden aria-label="媒体控制">
-    <div id="media-selection" hidden><header><span id="media-scope" aria-live="polite"></span>
-      <button id="media-clear">清空选择</button>
-      <button id="media-toggle" aria-controls="media-targets" aria-expanded="true">收起</button></header>
-      <div id="media-targets"></div></div>
-    <div id="media-paths" aria-label="最近一次跨源请求"></div>
-  </section><div id="commands"></div></div>
-  <footer><button id="pick">选取元素</button><button id="manage">管理按钮</button>
-  <button id="terminal">命令行</button><button id="settings">配置</button></footer>
-  <section id="editor" hidden></section><output role="status"></output></dialog>
-  <template><dialog id="confirm" aria-label="危险操作确认"><strong>⚠ 危险操作</strong><p></p>
-  <pre tabindex="0" dir="ltr"></pre><button id="deny" autofocus>取消</button><button id="allow">仅执行这一次</button></dialog></template>`;
+    root.innerHTML = shell;
     const q = (selector) => root.querySelector(selector);
     const dialog = q("dialog"), orb = q("#orb"), editor = q("#editor"), search = q("#search");
     const edition = session.localOnly ? "无代理版" : "标准版";
@@ -1309,17 +1657,19 @@ ${source}
       orb.setAttribute("aria-label", "DOMARCHIA 重复启动，请只启用一个版本");
       if (dialog.open) q("#close").focus();
     });
-    function status(text, media = false) {
+    function status(text, tone = "default") {
       const output = q("output");
-      if (media) q("#media-actions").after(output);
-      else dialog.append(output);
+      output.dataset.tone = tone;
       output.textContent = String(text ?? "已执行");
+      output.scrollTop = 0;
     }
-    function confirmRun({ name, world, source }) {
+    function confirmRun({ name, world, source }, id) {
       if (q("#confirm")) return false;
       const box = q("template").content.firstElementChild.cloneNode(true);
       root.append(box);
-      box.querySelector("p").textContent = name + " · 执行域 " + world + (source === void 0 ? "" : "。以下用户代码可能访问页面数据或发起网络请求。");
+      box.querySelector("#confirm-world").textContent = "执行域 " + world;
+      box.querySelector("#confirm-detail").textContent = riskMessage(id, source);
+      box.querySelector("#confirm-name").textContent = isolate(name);
       const code = box.querySelector("pre");
       code.hidden = source === void 0;
       code.textContent = source ?? "";
@@ -1355,13 +1705,13 @@ ${source}
       const active = () => ticket === runTicket && host.isConnected && dialog.open && !dialog.dataset.conflict && !q("#restore-preview");
       if (media) {
         area.inert = true;
-        status("正在检查媒体…", true);
+        status("正在检查媒体…", "media");
       } else status(command ? "正在核对命令…" : "");
       try {
         const result = await runSelection(request, registry, args, {
           host,
           context: session,
-          confirm: confirmRun,
+          confirm: (info) => confirmRun(info, id),
           registry: store.registry,
           refresh,
           active
@@ -1369,7 +1719,11 @@ ${source}
         if (!active()) return;
         if (media && result?.type === id) {
           renderMedia(result);
-          status(result.message, true);
+          if (!area.hidden) {
+            q("#media-heading").hidden = false;
+            q("#results").scrollTop = 0;
+          }
+          status(result.message, "media");
         } else status(result);
       } catch (error) {
         if (active()) throw error;
@@ -1388,7 +1742,7 @@ ${source}
         try {
           await click();
         } catch (error) {
-          status(error?.message ?? String(error));
+          status(error?.message ?? String(error), "error");
         }
       };
       return b;
@@ -1400,6 +1754,9 @@ ${source}
         input.type = typeof rule.default === "number" ? "number" : "color";
         input.step = "any";
         input.value = args[key] ?? rule.default;
+        if (key === "rate" && parent.classList.contains("rate")) {
+          rateControl(parent, label, input, rule.validate, button);
+        }
         return [key, rule, input];
       });
       return () => Object.fromEntries(inputs.map(([key, rule, input]) => {
@@ -1413,21 +1770,55 @@ ${source}
       for (const character of text.toLowerCase()) if (character === query[index]) index++;
       return index === query.length;
     }
+    const searchRows = [];
+    function filter() {
+      const query = search.value.trim().toLowerCase();
+      let primary = 0, other = 0, mediaMatch = false;
+      for (const item of searchRows) {
+        item.row.hidden = !matches(item.text, query);
+        if (item.row.hidden) continue;
+        if (item.media) mediaMatch = true;
+        if (item.primary) primary++;
+        else other++;
+      }
+      q("#clear-search").hidden = !search.value;
+      q("#media-heading").hidden = !primary && (!mediaMatch && !!query || q("#media-mode").hidden && q("#media").hidden);
+      q("#command-heading").hidden = q("#commands").hidden = !other;
+      q("#command-count").textContent = other;
+      q("#empty").hidden = !!(primary || other);
+      q("#empty-text").textContent = query ? "没有匹配的命令" : "暂无可用命令";
+      q("#empty-help").textContent = query ? "试试命令名称的一部分或命令 ID。" : "请在管理按钮中启用命令。";
+      q("#results").scrollTop = 0;
+    }
     function render() {
       const results = q("#commands"), media = q("#media-actions");
+      searchRows.length = 0;
       results.replaceChildren();
       media.replaceChildren();
       for (const command of registry.values()) {
         if (!command.enabled) continue;
         const action = command.kind === "action" ? registry.get(command.actionId) : command;
         const name = command.name || action.name || command.id;
-        if (!matches(name + " " + command.id, search.value.trim().toLowerCase())) continue;
         const primary = command.id === "media:rate" || command.id === "media:list";
         const row = node(primary ? media : results, "div");
         row.className = command.id === "media:rate" ? "row rate" : "row";
-        button(row, (command.danger ? "⚠ " : "") + name, () => run(command.id, values()));
+        searchRows.push({
+          row,
+          primary,
+          text: name + " " + command.id,
+          media: action.id === "media:rate" || action.id === "media:list"
+        });
+        const runButton = button(row, isolate(name), () => run(command.id, values()));
+        runButton.title = command.id;
+        if (command.danger) {
+          const symbol = node(runButton, "span", "⚠ ");
+          symbol.className = "caution";
+          runButton.prepend(symbol);
+          node(row, "small", "需确认").className = "risk";
+        } else markCommand(runButton, command);
         const values = parameterInputs(row, action, command.args);
       }
+      filter();
     }
     function refresh(updated) {
       registry = updated;
@@ -1468,15 +1859,24 @@ ${source}
       }
     }
     const newId = () => "user:" + crypto.getRandomValues(new Uint32Array(4)).join("-");
+    function editActions(label, save) {
+      button(editor, label, save).className = "primary";
+      button(editor, "取消编辑", reloadCommands);
+    }
     function editScript(command) {
       editor.replaceChildren();
+      q("#view-title").textContent = command ? "编辑高级 JS" : "新增高级 JS";
       const name = node(node(editor, "label", "脚本名称"), "input");
       name.value = command?.name ?? "";
       const world = chooseWorld(editor, node, command?.world);
       const source = node(node(editor, "label", "JavaScript 源码"), "textarea");
       source.value = command?.source ?? "";
       source.spellcheck = false;
-      button(editor, "保存脚本", () => {
+      source.dir = "ltr";
+      source.className = "code";
+      node(editor, "small", "保存不会执行脚本。每次运行前仍需核对源码和执行域。");
+      name.focus();
+      editActions("保存脚本", () => {
         if (!name.value.trim()) throw new Error("请输入脚本名称");
         return change({
           id: command?.id ?? newId(),
@@ -1489,11 +1889,13 @@ ${source}
     }
     function edit(command, action) {
       editor.replaceChildren();
+      q("#view-title").textContent = command ? "编辑按钮" : "新增按钮";
       const label = node(editor, "label", "按钮名称");
       const input = node(label, "input");
       input.value = command?.name || action.name;
       const values = parameterInputs(editor, command?.builtIn ? {} : action, command?.args);
-      button(editor, "保存按钮", async () => {
+      input.focus();
+      editActions("保存按钮", async () => {
         const name = input.value.trim();
         if (!name) throw new Error("请输入按钮名称");
         const id = command?.id || newId();
@@ -1502,8 +1904,9 @@ ${source}
     }
     function manage() {
       editor.replaceChildren();
-      const choices = node(editor, "select");
-      choices.setAttribute("aria-label", "新按钮的动作");
+      q("#view-title").textContent = "管理按钮";
+      editor.scrollTop = 0;
+      const choices = node(node(editor, "label", "新按钮的动作"), "select");
       for (const cmd of registry.values()) {
         if (cmd.builtIn && cmd.allowReference) node(choices, "option", cmd.name).value = cmd.id;
       }
@@ -1514,15 +1917,18 @@ ${source}
         const row = node(editor, "div");
         row.className = "row";
         row.dataset.command = cmd.id;
-        button(row, "编辑 " + (cmd.name || action.name || cmd.id), () => cmd.kind === "script" ? editScript(cmd) : edit(cmd, action));
+        row.dataset.enabled = String(cmd.enabled);
+        const editButton = button(row, "编辑 " + isolate(cmd.name || action.name || cmd.id), () => cmd.kind === "script" ? editScript(cmd) : edit(cmd, action));
+        markCommand(editButton, cmd);
         if (cmd.builtIn) button(row, cmd.enabled ? "隐藏" : "显示", () => change({ id: cmd.id, kind: "builtin", name: cmd.name, enabled: !cmd.enabled }, cmd, "toggle"));
-        else button(row, "删除", () => change(cmd, cmd, "delete"));
+        else button(row, "删除", () => change(cmd, cmd, "delete")).className = "remove";
       }
     }
     function open() {
       render();
       dialog.showModal();
-      (dialog.dataset.conflict ? q("#close") : search).focus();
+      if (dialog.dataset.conflict) q("#close").focus();
+      else (search.getClientRects().length ? search : q("#fold")).focus();
     }
     let start2, dragged;
     orb.onpointerdown = (e) => {
@@ -1537,8 +1943,8 @@ ${source}
       const dx = e.clientX - start2.x, dy = e.clientY - start2.y;
       if (!dragged && Math.hypot(dx, dy) < 5) return;
       dragged = true;
-      orb.style.left = Math.max(0, Math.min(innerWidth - orb.offsetWidth, start2.left + dx)) + "px";
-      orb.style.top = Math.max(0, Math.min(innerHeight - orb.offsetHeight, start2.top + dy)) + "px";
+      orb.style.left = `clamp(0px, ${start2.left + dx}px, 100% - ${orb.offsetWidth}px)`;
+      orb.style.top = `clamp(0px, ${start2.top + dy}px, 100% - ${orb.offsetHeight}px)`;
     };
     orb.onlostpointercapture = () => {
       start2 = null;
@@ -1552,11 +1958,31 @@ ${source}
       q("#confirm")?.close();
       q("#restore-preview")?.close();
     });
-    search.oninput = render;
-    function view(name, populate) {
-      editor.hidden = editor.dataset.view === name && !editor.hidden;
+    search.oninput = filter;
+    q("#clear-search").onclick = () => {
+      search.value = "";
+      filter();
+      search.focus();
+    };
+    function selectView(name) {
+      editor.hidden = q("#drawer").hidden = !name;
+      dialog.classList.toggle("editing", !!name);
+      for (const tab of root.querySelectorAll("nav button")) {
+        tab.setAttribute("aria-expanded", String(name === tab.id));
+      }
+      if (!name) return;
       editor.dataset.view = name;
-      if (!editor.hidden) populate();
+      q("#view-title").textContent = q("#" + name).textContent.trim();
+      editor.scrollTop = 0;
+    }
+    q("#fold").onclick = () => {
+      selectView(null);
+      q("#" + editor.dataset.view).focus();
+    };
+    function view(name, populate) {
+      if (editor.dataset.view === name && !editor.hidden) return selectView(null);
+      selectView(name);
+      populate();
     }
     q("#manage").onclick = () => view("manage", () => {
       editor.replaceChildren();
@@ -1565,21 +1991,25 @@ ${source}
         loading.textContent = error.message;
       });
     });
-    q("#settings").onclick = () => view("settings", () => showSettings(editor, store, { node, button, refresh, status, localOnly: session.localOnly }).catch((error) => status(error.message)));
+    q("#settings").onclick = () => view("settings", () => showSettings(editor, store, { node, button, refresh, status, localOnly: session.localOnly }).catch((error) => status(error.message, "error")));
     q("#terminal").onclick = () => view("terminal", () => {
       editor.replaceChildren();
       const input = node(node(editor, "label", "命令 ID 或 eval: JavaScript"), "textarea");
       input.placeholder = "media:rate";
+      input.spellcheck = false;
+      input.dir = "ltr";
+      input.className = "code";
       const world = chooseWorld(editor, node);
-      button(editor, "运行命令", () => run(parseLine(input.value, world.value)));
+      button(editor, "运行命令", () => run(parseLine(input.value, world.value))).className = "primary";
       input.focus();
     });
     q("#pick").onclick = () => {
       dialog.close();
       orb.hidden = true;
-      pick(host, q("#box"), q("#cancel"), () => {
+      pick(host, q("#box"), q("#cancel"), (selected) => {
         orb.hidden = false;
         open();
+        status(selected ? "已选取元素，可复制文本或 HTML。" : "已取消选取");
       });
     };
     document.addEventListener("fullscreenchange", () => {
@@ -1794,11 +2224,11 @@ ${source}
     if (count("unverified")) message += `；${count("unverified")} 个 iframe 来源未确认`;
     rows = rows.filter((row) => row.state !== "excluded" && row.state !== "unverified");
     if (!rows.length) return message;
-    const paths = (path) => rows.filter((row) => row.path === path).length;
+    const paths2 = (path) => rows.filter((row) => row.path === path).length;
     const ok = count("ack"), errors = count("rejected") + count("stale");
     message += `；跨源 frame ${ok + errors} 个已响应（${ok} 成功 / ${errors} 错误），${count("timeout") + count("no-agent")} 个未响应，${count("unauthenticated")} 个无法校验`;
     if (count("navigating")) message += `，${count("navigating")} 个导航中`;
-    return message + `；路径：端口 ${paths("port")} / 回退 ${paths("source")} / 不可用 ${paths("none")}`;
+    return message + `；路径：端口 ${paths2("port")} / 回退 ${paths2("source")} / 不可用 ${paths2("none")}`;
   }
   function contact(child, frame, policy) {
     let win;

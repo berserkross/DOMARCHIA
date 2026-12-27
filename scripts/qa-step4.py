@@ -56,7 +56,7 @@ BEHAVIORS = (
     "stale", "sandbox-controls", "navigating", "playing-rate", "scope-inherited", "scope-top", "scope-restore",
     "edition", "backup-migration", "dual-install",
     "restore-invalid", "restore-unchanged", "restore-cancel", "restore-conflict", "restore-diff",
-    "restore-global", *qa_evidence.EDIT_CASES,
+    "restore-global", *qa_evidence.EDIT_CASES, *qa_evidence.CONSOLE_CASES,
 ) + ((
     "zero-packets", "page-request", "local-navigation",
 ) if LOCAL else (
@@ -98,6 +98,9 @@ class Handler(BaseHTTPRequestHandler):
             script = DIST if path == "/install" else PEER
             body = f'<a id="install" href="/{script.name}">Install DOMARCHIA</a>'.encode()
             mime = "text/html"
+        elif path == "/console":
+            import qa_console
+            body, mime = qa_console.FIXTURE.encode("utf-8"), "text/html"
         elif path == "/media/redirect":
             self.send_response(302)
             self.send_header("Location", "http://127.0.0.1:18765/media/cross")
@@ -1143,6 +1146,11 @@ def run_behaviors(driver, result, frames):
     driver.find_element(By.ID, "pick").click()
     assert driver.find_element(By.ID, "pick").get_attribute("data-da-selected") == "true"
     assert "#" not in driver.current_url
+    assert "已选取元素" in shadow_query(driver, "output").text
+    click_shadow(driver, "#pick")
+    click_shadow(driver, "#cancel")
+    assert shadow_query(driver, "output").text == "已取消选取"
+    assert driver.find_element(By.ID, "pick").get_attribute("data-da-selected") == "true"
     result["passed"].append("picker")
 
     mark(result, "clipboard")
@@ -1163,6 +1171,8 @@ def run_behaviors(driver, result, frames):
 
     mark(result, "danger-confirm")
     click_named(driver, "⚠ 显示密码")
+    wait_until(driver, lambda: shadow_query(driver, "#confirm-detail").is_displayed(), 8, "password-warning")
+    assert "明文显示" in shadow_query(driver, "#confirm-detail").text
     click_shadow(driver, "#deny")
     assert driver.find_element(By.ID, "pw").get_attribute("type") == "password"
     click_named(driver, "⚠ 显示密码")
@@ -1334,8 +1344,10 @@ def run_manager(manager):
                 driver.switch_to.default_content()
                 from qa_editions import EditionChecks, LocalChecks, SAMPLE
                 from qa_edits import check_edits
+                from qa_console import check_console
                 checks = (LocalChecks if LOCAL else EditionChecks)(driver, result, sys.modules[__name__])
                 run_behaviors(driver, result, checks)
+                check_console(checks)
                 checks.run()
                 checks.preview_checks(profile / "qa-downloads")
                 check_edits(checks, SAMPLE)
