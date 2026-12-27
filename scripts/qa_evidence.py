@@ -9,16 +9,18 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 SUITE = (
-    "scripts/qa-step4.py", "scripts/qa_frames.py", "scripts/qa_chrome.py",
+    "scripts/qa-step4.py", "scripts/qa_frames.py", "scripts/qa_chrome.py", "scripts/qa_editions.py",
     "scripts/qa_evidence.py", "scripts/qa-assets.lock.json", "scripts/fetch-qa-assets.py",
     "artifacts/20261205-iframe-probe/probe.user.js",
 )
 LOCK = json.loads((ROOT / "scripts/qa-assets.lock.json").read_text(encoding="utf-8"))
 MANAGERS = {"firefox": tuple(LOCK["managers"]), "chrome": tuple(LOCK["chrome_managers"])}
-OBSERVATIONS = (
-    "blacklist", "list", "all", "selected", "stale", "reselected", "sandbox", "navigating",
-    "playing", "layers", "inherited", "new_origin", "excluded", "redirect", "top_only", "restored", "probe",
+SHARED = (
+    "blacklist", "list", "all", "selected", "stale", "sandbox", "navigating", "playing", "inherited",
+    "new_origin", "top_only", "restored", "edition", "migration", "dual",
 )
+OBSERVATIONS = SHARED + ("reselected", "layers", "excluded", "redirect", "probe")
+LOCAL_OBSERVATIONS = SHARED + ("packets", "requests")
 
 
 def suite_digest():
@@ -28,18 +30,40 @@ def suite_digest():
     return digest.hexdigest()
 
 
-def project(item, browser, manager, behaviors, sha256, suite):
+def project(item, browser, manager, behaviors, sha256, suite, edition, peer_sha256):
     """Do not copy profiles, tabs, logs, identifiers, errors, or permission snapshots."""
     env = item.get("environment", {})
     name = f"{browser}/{manager}"
     expected = LOCK["chrome_managers" if browser == "chrome" else "managers"][manager]
     if item.get("status") != "passed" or item.get("failed_stage") or item.get("manager") != manager:
         raise ValueError(name + " 缺少成功记录")
+    if item.get("edition") != edition or item.get("peer_sha256") != peer_sha256:
+        raise ValueError(name + " 与当前版本组合不符")
     if item.get("sha256") != sha256 or item.get("suite_sha256") != suite:
         raise ValueError(name + " 与当前产物或验收脚本不符")
     if sorted(item.get("passed", [])) != sorted(behaviors):
         raise ValueError(name + " 用例缺失或重复")
-    if item.get("world") not in ("content-sandbox", "page") or item["observations"].get("probe") != {
+    observations = item["observations"]
+    local = edition == "noagent"
+    peer = "standard" if local else "noagent"
+    migration = observations.get("migration") or {}
+    if (migration.get("receiver") != peer or migration.get("separate_storage") is not True or
+            migration.get("script_cancelled") is not True or migration.get("rates") != [1.25, 1, 1, 1, 1] or
+            not re.fullmatch("[0-9a-f]{64}", migration.get("sha256", ""))):
+        raise ValueError(name + " 迁移记录不完整")
+    if observations.get("dual") != {
+        "hosts": 1, "warning": True, "commands_hidden": True
+    }:
+        raise ValueError(name + " 缺少双装记录")
+    if local:
+        if item.get("world") != "no-agent" or observations.get("packets") != [[], [], []]:
+            raise ValueError(name + " 无代理版向子帧发送了消息或缺少监测记录")
+        for key, count in (("requests", 3), ("blacklist", 1)):
+            value = observations.get(key) or {}
+            if (value.get("received") != [["media:list", "media:rate"]] * count or
+                    value.get("replies") != [] or not value.get("before") or value["before"] != value.get("after")):
+                raise ValueError(name + " 网页主动询问对照缺失或出现响应")
+    elif item.get("world") not in ("content-sandbox", "page") or observations.get("probe") != {
         "frame_sees_top": True, "source_reply": True, "top_sees_frame": True, "port_reply": True
     }:
         raise ValueError(name + " 执行环境探针未通过")
@@ -61,7 +85,8 @@ def project(item, browser, manager, behaviors, sha256, suite):
     public["install_retry"] = item.get("install_retry") is True
     public["permissions"] = item["permission"].get("status")
     public["permission_via"] = item["permission"].get("via")
-    public["observations"] = {key: item["observations"][key] for key in OBSERVATIONS}
+    fields = LOCAL_OBSERVATIONS if local else OBSERVATIONS
+    public["observations"] = {key: observations[key] for key in fields}
     if public["permission_via"] == "chrome://extensions":
         public["permission_via"] = "chrome-extensions"
     serialized = json.dumps(public, ensure_ascii=False, allow_nan=False)
@@ -70,9 +95,10 @@ def project(item, browser, manager, behaviors, sha256, suite):
     return public
 
 
-def export_results(out, dist, behaviors):
+def export_results(out, dist, peer, edition, behaviors):
     data = dist.read_bytes()
     sha256 = hashlib.sha256(data).hexdigest()
+    peer_sha256 = hashlib.sha256(peer.read_bytes()).hexdigest()
     suite = suite_digest()
     rows = []
     for browser, managers in MANAGERS.items():
@@ -82,14 +108,15 @@ def export_results(out, dist, behaviors):
             if not record.is_file():
                 raise ValueError(f"缺少 {browser}/{manager} 的验收记录")
             item = json.loads(record.read_text(encoding="utf-8"))
-            rows.append(project(item, browser, manager, behaviors, sha256, suite))
+            rows.append(project(item, browser, manager, behaviors, sha256, suite, edition, peer_sha256))
     # Never tie a dirty distribution or harness to an unrelated Git commit.
-    paths = ["dist/domarchia.user.js", "src", "scripts", "package.json", "pnpm-lock.yaml", SUITE[-1]]
+    paths = ["dist", "src", "scripts", "package.json", "pnpm-lock.yaml", SUITE[-1]]
     if subprocess.check_output(["git", "status", "--porcelain", "--", *paths], cwd=ROOT):
         raise ValueError("源代码、构建或验收脚本尚未提交")
     commit = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip()
     version = json.loads((ROOT / "package.json").read_text(encoding="utf-8"))["version"]
-    evidence = {"version": version, "distribution": paths[0], "bytes": len(data), "sha256": sha256,
+    evidence = {"version": version, "edition": edition, "distribution": dist.relative_to(ROOT).as_posix(),
+                "bytes": len(data), "sha256": sha256, "peer_sha256": peer_sha256,
                 "source_commit": commit, "suite_sha256": suite, "results": rows}
     target = out / "results.json"
     target.write_text(json.dumps(evidence, ensure_ascii=False, indent=2, allow_nan=False) + "\n", encoding="utf-8")

@@ -21,6 +21,7 @@ class AcceptanceTools(unittest.TestCase):
                 "manager_version": qa.LOCK["chrome_managers"]["violentmonkey"]["version"],
             },
             "status": "passed", "failed_stage": None, "passed": ["example"],
+            "edition": "standard", "peer_sha256": "other",
             "sha256": "artifact", "suite_sha256": "test", "started_at": "a", "finished_at": "b",
             "world": "content-sandbox", "installation": {"status": "installed-behavior-probe"},
             "permission": {"status": "granted", "via": "chrome://extensions", "snapshot": "private"},
@@ -30,9 +31,15 @@ class AcceptanceTools(unittest.TestCase):
         self.data["observations"]["probe"] = {
             "frame_sees_top": True, "source_reply": True, "top_sees_frame": True, "port_reply": True,
         }
+        self.data["observations"]["migration"] = {
+            "receiver": "noagent", "sha256": "a" * 64, "separate_storage": True,
+            "rates": [1.25, 1, 1, 1, 1], "script_cancelled": True,
+        }
+        self.data["observations"]["dual"] = {"hosts": 1, "warning": True, "commands_hidden": True}
 
-    def project(self, **changes):
-        return qa.project({**self.data, **changes}, "chrome", "violentmonkey", ["example"], "artifact", "test")
+    def project(self, expected="standard", **changes):
+        return qa.project({**self.data, **changes}, "chrome", "violentmonkey", ["example"],
+                          "artifact", "test", expected, "other")
 
     def test_private_details_are_removed(self):
         self.assertNotIn("private", str(self.project()))
@@ -44,6 +51,7 @@ class AcceptanceTools(unittest.TestCase):
     def test_identity_and_coverage(self):
         for setting in [
             {"sha256": "old"}, {"suite_sha256": "old"}, {"status": "failed"}, {"manager": "scriptcat"},
+            {"edition": "noagent"}, {"peer_sha256": "old"},
             {"passed": []}, {"passed": ["example", "example"]}, {"world": "unknown"},
             {"observations": {"probe": {}}},
             *({"environment": {**self.data["environment"], key: value}} for key, value in (
@@ -52,6 +60,26 @@ class AcceptanceTools(unittest.TestCase):
         ]:
             with self.subTest(setting=setting), self.assertRaises(ValueError):
                 self.project(**setting)
+
+    def test_no_agent_requires_delivery_and_silence(self):
+        observed = self.data["observations"]
+        self.data.update(edition="noagent", world="no-agent")
+        observed["migration"]["receiver"] = "standard"
+        observed["packets"] = [[], [], []]
+        for key, count in (("blacklist", 1), ("requests", 3)):
+            observed[key] = {"received": [["media:list", "media:rate"]] * count,
+                             "before": [1, 1], "after": [1, 1], "replies": []}
+        row = self.project("noagent")
+        self.assertNotIn("probe", row["observations"])
+        for key, value in (
+            ("requests", {**observed["requests"], "received": []}),
+            ("requests", {**observed["requests"], "replies": ["port"]}),
+            ("blacklist", {**observed["blacklist"], "after": [1.25, 1.25]}),
+            ("packets", [[], [], ["media:list"]]), ("dual", {"hosts": 2}),
+            ("migration", {"receiver": "noagent"}),
+        ):
+            with self.subTest(key=key, value=value), self.assertRaises(ValueError):
+                self.project("noagent", observations={**observed, key: value})
 
     def test_failed_archive_verification_is_fatal_and_offline(self):
         main = runpy.run_path(str(SCRIPTS / "fetch-qa-assets.py"))["main"]
@@ -90,6 +118,17 @@ class DriverTools(unittest.TestCase):
             with contextlib.redirect_stdout(io.StringIO()):
                 self.assertEqual(self.tools["retry_local_install"](driver), expected)
             self.assertEqual(driver.find_element.return_value.click.call_count, int(expected))
+
+    def test_edition_selection_is_separate_from_browser_selection(self):
+        for args in (["--no-agent"], ["--chrome", "--no-agent"]):
+            with patch.object(sys, "argv", ["qa", *args]):
+                config = runpy.run_path(str(SCRIPTS / "qa-step4.py"))
+            self.assertEqual(config["DIST"], self.tools["PEER"])
+            self.assertEqual(config["PEER"], self.tools["DIST"])
+            self.assertIn("noagent", config["OUT"].parts)
+            self.assertIn("zero-packets", config["BEHAVIORS"])
+            self.assertNotIn("world-probe", config["BEHAVIORS"])
+            self.assertEqual(len(set(config["BEHAVIORS"])), len(config["BEHAVIORS"]))
 
 
 if __name__ == "__main__":

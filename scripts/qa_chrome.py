@@ -69,6 +69,12 @@ def make_chrome(profile, out, headful, manager):
     options.enable_bidi = True
     options.enable_webextensions = True
     options.page_load_strategy = "eager"
+    downloads = profile / "qa-downloads"
+    downloads.mkdir()
+    options.add_experimental_option("prefs", {
+        "download.default_directory": str(downloads.resolve()),
+        "download.prompt_for_download": False,
+    })
     if not headful:
         options.add_argument("--headless=new")
     for arg in ["--user-data-dir=" + str(profile), "--window-size=1366,850", "--disable-sync",

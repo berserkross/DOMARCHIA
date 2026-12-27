@@ -46,6 +46,7 @@ PAGES = {
         + '<iframe id="redirected" src="/media/redirect"></iframe>'
     ),
     "/media/play": f'<iframe id="cross" src="{CROSS}/media/playing"></iframe>',
+    "/media/play-local": '<iframe id="cross" src="/media/playing"></iframe>',
     "/media/playing": (
         '<audio muted preload="auto" src="/media/silence.wav"></audio>'
         '<button id="start" onclick="document.querySelector(\'audio\').play()">Start</button>'
@@ -59,6 +60,7 @@ PAGES = {
     "/blocked": CROSS_FRAME,
     "/identity/install": '<a id="install" href="/identity/probe.user.js">Install probe</a>',
 }
+PAGES["/media/peer"] = PAGES["/media/top"]
 
 
 def fixture(raw_path):
@@ -165,7 +167,7 @@ class FrameChecks:
         assert self.qa.find_root(driver) is None
         self.passed()
 
-    def media_checks(self):
+    def no_child_panel(self):
         self.stage("media-no-ui")
         self.open_page("/media/top")
         for path in [["same"], ["same", "nested"], ["cross"]]:
@@ -177,6 +179,8 @@ class FrameChecks:
                 self.driver.switch_to.default_content()
         self.passed()
 
+    def media_checks(self):
+        self.no_child_panel()
         self.stage("media-list")
         output, rows = self.command("媒体列表", "找到")
         groups = self.rows("#media-targets fieldset")
@@ -278,10 +282,13 @@ class FrameChecks:
             "no_scripts": rows[0], "opaque_allow_scripts": rows[1], "no_match": rows[2]
         }
         assert rows[0]["state"] == "unsupported" and rows[0]["path"] == "none", rows
-        assert rows[1]["state"] in ("ack", "rejected", "no-agent") and rows[1]["path"] == "port", rows
-        if rows[1]["state"] == "ack":
-            assert rows[1]["count"] == "2", rows
-        assert rows[2]["path"] == "port" and rows[2]["state"] == "no-agent", rows
+        if self.qa.LOCAL:
+            assert all(r["state"] == "inaccessible" and r["path"] == "none" for r in rows[1:]), rows
+        else:
+            assert rows[1]["state"] in ("ack", "rejected", "no-agent") and rows[1]["path"] == "port", rows
+            if rows[1]["state"] == "ack":
+                assert rows[1]["count"] == "2", rows
+            assert rows[2]["path"] == "port" and rows[2]["state"] == "no-agent", rows
         controls["page_list_probe"] = self.driver.execute_async_script("""
             const finish = arguments[0], channel = new MessageChannel();
             channel.port1.onmessage = e => finish(e.data.ok ? "ack" : "rejected");
@@ -289,6 +296,8 @@ class FrameChecks:
               {ns:'domarchia', v:1, type:'media:list', nonce:'b'.repeat(32)}, '*', [channel.port2]);
             setTimeout(() => finish("no-agent"), 800);
         """)
+        if self.qa.LOCAL:
+            assert controls["page_list_probe"] == "no-agent", controls
         self.passed()
 
         self.stage("navigating")
@@ -309,7 +318,7 @@ class FrameChecks:
     def playing_rate(self):
         self.stage("playing-rate")
         driver = self.driver
-        driver.get(TOP + "/media/play")
+        driver.get(TOP + ("/media/play-local" if self.qa.LOCAL else "/media/play"))
         self.wait(lambda: self.qa.find_root(driver), "player-panel")
         driver.switch_to.frame(driver.find_element(By.ID, "cross"))
         try:
@@ -324,7 +333,10 @@ class FrameChecks:
         self.command("媒体列表", "找到 1 个")
         assert "音频 · 1:00 · 播放中" in self.shadow("#media-targets label").text
         _, rows = self.command("媒体倍速", "已调整 1 个")
-        assert rows[0]["state"] == "ack" and rows[0]["path"] == "port", rows
+        if self.qa.LOCAL:
+            assert rows == [], rows
+        else:
+            assert rows[0]["state"] == "ack" and rows[0]["path"] == "port", rows
         driver.switch_to.frame(driver.find_element(By.ID, "cross"))
         try:
             sample = driver.execute_async_script("""
@@ -496,8 +508,8 @@ class FrameChecks:
         self.passed()
 
     def world_probe(self):
-        # Install the frozen diagnostic script last. It is never bundled with
-        # DOMARCHIA or present during any of the product behavior checks.
+        # Install the frozen diagnostic only after single-edition media checks.
+        # Its identity fixture is separate from the subsequent migration pages.
         self.stage("world-probe")
         driver = self.driver
         driver.switch_to.new_window("tab")

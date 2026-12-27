@@ -27,10 +27,16 @@ import qa_evidence
 BASE = Path(__file__).resolve().parent.parent
 HARNESS = BASE / qa_evidence.LOCK["target_dir"]
 CHROME = "--chrome" in sys.argv
+LOCAL = "--no-agent" in sys.argv
+EDITION = "noagent" if LOCAL else "standard"
 OUT = Path(os.environ.get("DOMARCHIA_QA_OUTPUT", BASE / "tmp" / "qa-step4")).resolve()
+if LOCAL:
+    OUT = OUT / "noagent"
 if CHROME:
     OUT = OUT / "chrome"
-DIST = BASE / "dist" / "domarchia.user.js"
+STANDARD = BASE / "dist" / "domarchia.user.js"
+NO_AGENT = BASE / "dist" / "domarchia-noagent.user.js"
+DIST, PEER = (NO_AGENT, STANDARD) if LOCAL else (STANDARD, NO_AGENT)
 SERVER_URL = "http://127.0.0.1:18764"
 INSTALL_URL = SERVER_URL + "/install"
 TEST_URL = SERVER_URL + "/test"
@@ -46,12 +52,15 @@ BEHAVIORS = (
     "page",
     "storage-blacklist",
     "fullscreen",
-    "passive-blacklist", "media-no-ui", "media-list", "referrer-path",
-    "same-rate", "nested-rate", "cross-rate", "target-selection",
-    "stale", "sandbox-controls", "navigating", "world-probe", "playing-rate", "nested-boundary",
-    "scope-navigation",
-    "scope-inherited", "scope-filter", "scope-redirect", "scope-invalid", "scope-top", "scope-restore",
-)
+    "passive-blacklist", "media-no-ui", "media-list", "same-rate", "nested-rate", "target-selection",
+    "stale", "sandbox-controls", "navigating", "playing-rate", "scope-inherited", "scope-top", "scope-restore",
+    "edition", "backup-migration", "dual-install",
+) + ((
+    "zero-packets", "page-request", "local-navigation",
+) if LOCAL else (
+    "referrer-path", "cross-rate", "world-probe", "nested-boundary", "scope-navigation",
+    "scope-filter", "scope-redirect", "scope-invalid",
+))
 INSTALL_TIMEOUT = 30
 PAGE_TIMEOUT = 30
 POLL_INTERVAL = 0.2
@@ -80,10 +89,13 @@ window.addEventListener("unhandledrejection", event => window.__qaErrors.push(St
 class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
         path = self.path.split("?", 1)[0]
-        if path == "/domarchia.user.js":
-            body, mime = DIST.read_bytes(), "application/javascript"
-        elif path == "/install":
-            body, mime = b'<a id="install" href="/domarchia.user.js">Install DOMARCHIA</a>', "text/html"
+        if path in ("/" + DIST.name, "/" + PEER.name):
+            script = DIST if path == "/" + DIST.name else PEER
+            body, mime = script.read_bytes(), "application/javascript"
+        elif path in ("/install", "/install-peer"):
+            script = DIST if path == "/install" else PEER
+            body = f'<a id="install" href="/{script.name}">Install DOMARCHIA</a>'.encode()
+            mime = "text/html"
         elif path == "/media/redirect":
             self.send_response(302)
             self.send_header("Location", "http://127.0.0.1:18765/media/cross")
@@ -506,14 +518,14 @@ def retry_local_install(driver):
             url = safe_url(driver)
             if url.startswith("moz-extension:") and re.search(r"confirm|ask|install", url, re.I):
                 return False
-            if url == SERVER_URL + "/domarchia.user.js":
+            if url == SERVER_URL + "/" + DIST.name:
                 raw = handle
         except WebDriverException:
             continue
     if raw is None:
         return False
     driver.switch_to.window(raw)
-    if safe_url(driver) != SERVER_URL + "/domarchia.user.js":
+    if safe_url(driver) != SERVER_URL + "/" + DIST.name:
         return False
     driver.get(INSTALL_URL)
     driver.find_element(By.ID, "install").click()
@@ -998,7 +1010,13 @@ def make_driver(manager, profile):
     options.add_argument("-profile")
     options.add_argument(str(profile))
 
+    downloads = profile / "qa-downloads"
+    downloads.mkdir(exist_ok=True)
     preferences = {
+        "browser.download.dir": str(downloads.resolve()),
+        "browser.download.folderList": 2,
+        "browser.download.useDownloadDir": True,
+        "browser.helperApps.neverAsk.saveToDisk": "application/json",
         "browser.shell.checkDefaultBrowser": False,
         "app.update.auto": False,
         "browser.tabs.warnOnClose": False,
@@ -1108,7 +1126,7 @@ def mark(result, stage):
     result["current_stage"] = stage
 
 
-def run_behaviors(driver, result):
+def run_behaviors(driver, result, frames):
     result["passed"] = []
     wait_for_root_after_reload(driver, result)
     if CHROME:
@@ -1121,8 +1139,10 @@ def run_behaviors(driver, result):
     driver.switch_to.default_content()
     result["passed"].append("iframe")
 
-    mark(result, "picker")
+    mark(result, "edition")
     click_shadow(driver, "#orb")
+    frames.check_edition()
+    mark(result, "picker")
     click_shadow(driver, "#pick")
     driver.find_element(By.ID, "pick").click()
     assert driver.find_element(By.ID, "pick").get_attribute("data-da-selected") == "true"
@@ -1190,8 +1210,6 @@ def run_behaviors(driver, result):
     driver.get(SERVER_URL + "/blocked")
     if find_root(driver) is not None:
         raise StageFailure("blacklist", "UI mounted on a blacklisted page")
-    from qa_frames import FrameChecks
-    frames = FrameChecks(driver, result, sys.modules[__name__])
     frames.passive_blacklist()
     driver.get(TEST_URL)
     wait_until(driver, lambda: find_root(driver), 10, "blacklist-recovery")
@@ -1247,6 +1265,8 @@ def install_firefox(driver, extension, reusable, profile, result):
 def run_manager(manager):
     result = {
         "manager": manager,
+        "edition": EDITION,
+        "peer_sha256": hashlib.sha256(PEER.read_bytes()).hexdigest(),
         "sha256": hashlib.sha256(DIST.read_bytes()).hexdigest(),
         "suite_sha256": qa_evidence.suite_digest(),
         "started_at": now(),
@@ -1270,14 +1290,11 @@ def run_manager(manager):
         stream = Tee(sys.__stdout__, output)
         with contextlib.redirect_stdout(stream), contextlib.redirect_stderr(stream):
             try:
-                # A pre-granted profile (e.g. ScriptCat's optional permissions
-                # already authorized by hand) can be reused instead of a tempdir.
-                reusable = None if CHROME else os.environ.get("DOMARCHIA_PROFILE_DIR")
-                if reusable:
-                    profile = Path(reusable)
-                    profile.mkdir(parents=True, exist_ok=True)
-                else:
-                    profile = Path(tempfile.mkdtemp(prefix="profile-%s-" % manager, dir=str(OUT)))
+                # The migration test installs both editions and replaces all
+                # settings. Never point it at a previously authorized profile.
+                if os.environ.get("DOMARCHIA_PROFILE_DIR"):
+                    print("Using a new disposable profile, ignoring DOMARCHIA_PROFILE_DIR")
+                profile = Path(tempfile.mkdtemp(prefix="profile-%s-" % manager, dir=str(OUT)))
                 result["profile"] = str(profile)
                 if CHROME:
                     import qa_chrome
@@ -1298,7 +1315,7 @@ def run_manager(manager):
                 if CHROME:
                     addon_id = qa_chrome.install_manager(driver, extension, result, HEADFUL)
                 else:
-                    addon_id = install_firefox(driver, extension, reusable, profile, result)
+                    addon_id = install_firefox(driver, extension, False, profile, result)
                     open_storage_probe(driver, manager, addon_id)
                 result["extension_id"] = addon_id
                 print("EXTENSION_INSTALLED", addon_id)
@@ -1318,9 +1335,13 @@ def run_manager(manager):
                     raise StageFailure("scriptcat-permissions", "optional permissions were not granted")
 
                 driver.switch_to.default_content()
-                run_behaviors(driver, result)
-                from qa_frames import FrameChecks
-                FrameChecks(driver, result, sys.modules[__name__]).run()
+                from qa_editions import EditionChecks, LocalChecks
+                checks = (LocalChecks if LOCAL else EditionChecks)(driver, result, sys.modules[__name__])
+                run_behaviors(driver, result, checks)
+                checks.run()
+                checks.migration(profile / "qa-downloads")
+                if hashlib.sha256(PEER.read_bytes()).hexdigest() != result["peer_sha256"]:
+                    raise StageFailure("distribution", "peer changed during acceptance")
                 if sorted(result["passed"]) != sorted(BEHAVIORS):
                     raise StageFailure("coverage", "incomplete or duplicate behavior set")
                 if hashlib.sha256(DIST.read_bytes()).hexdigest() != result["sha256"]:
@@ -1354,7 +1375,7 @@ def run_manager(manager):
 def write_summary(results):
     """One-screen verdict: what passed, what failed, where the evidence is."""
     lines = [
-        "# Step 4 验收摘要",
+        "# Step 4 验收摘要 · " + EDITION,
         "",
         "| 管理器 | world | 状态 | 通过项 | 禁脚本 / opaque / 未匹配 | 失败阶段 | 证据 |",
         "|---|---|---|---|---|---|---|",
@@ -1399,17 +1420,18 @@ def load_results(managers):
 def main():
     if not __debug__:
         raise SystemExit("验收需要开启 Python 断言，请勿使用 -O")
-    if not DIST.exists():
-        raise SystemExit("dist/domarchia.user.js not found: %s" % DIST)
+    for script in (DIST, PEER):
+        if not script.is_file():
+            raise SystemExit("distribution not found: %s" % script)
 
     OUT.mkdir(parents=True, exist_ok=True)
-    if sys.argv[1:] == ["--evidence"]:
+    if [arg for arg in sys.argv[1:] if arg != "--no-agent"] == ["--evidence"]:
         try:
-            qa_evidence.export_results(OUT, DIST, BEHAVIORS)
+            qa_evidence.export_results(OUT, DIST, PEER, EDITION, BEHAVIORS)
         except (ValueError, KeyError, TypeError) as exc:
             raise SystemExit("无法归档验收结果 " + str(exc)) from exc
         return
-    unknown = set(sys.argv[1:]) - set(MANAGERS) - {"--summary", "--chrome"}
+    unknown = set(sys.argv[1:]) - set(MANAGERS) - {"--summary", "--chrome", "--no-agent"}
     if unknown:
         raise SystemExit("未知参数 " + ", ".join(sorted(unknown)))
     selected = [manager for manager in sys.argv[1:] if manager in MANAGERS]
@@ -1421,6 +1443,8 @@ def main():
         for item in existing:
             if CHROME != ("chrome" in item.get("environment", {})) and item.get("status") == "passed":
                 raise SystemExit("验收记录与当前浏览器不符")
+            if item.get("edition") != EDITION or item.get("peer_sha256") != hashlib.sha256(PEER.read_bytes()).hexdigest():
+                raise SystemExit("验收记录与当前版本组合不符")
             if item.get("sha256") != digest:
                 raise SystemExit("验收记录与当前产物不符")
             if item.get("suite_sha256") != qa_evidence.suite_digest():
