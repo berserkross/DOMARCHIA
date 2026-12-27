@@ -38,6 +38,9 @@ class AcceptanceTools(unittest.TestCase):
         self.data["observations"]["dual"] = {"hosts": 1, "warning": True, "commands_hidden": True}
         self.data["observations"]["preview"] = dict.fromkeys(qa.PREVIEW, True)
         self.data["observations"]["edits"] = dict.fromkeys(qa.EDIT_CASES, True)
+        self.data["observations"]["list"] = {"layout": {
+            "width": 1344, "height": 696, "targetsOverflow": 0, "pathsOverflow": 0, "freeBelow": 28,
+        }}
         self.data["observations"]["console"] = {
             "cases": dict.fromkeys(qa.CONSOLE_CASES, True), "wide": [1200, 750], "narrow": [780, 560],
         }
@@ -49,7 +52,7 @@ class AcceptanceTools(unittest.TestCase):
     def test_private_details_are_removed(self):
         self.assertNotIn("private", str(self.project()))
         for text in ("https://private.invalid", "C:\\Users\\example", "QA_PRIVATE_TITLE", "moz-extension://id"):
-            self.data["observations"]["list"] = [text]
+            self.data["observations"]["list"]["labels"] = [text]
             with self.subTest(text=text), self.assertRaises(ValueError):
                 self.project()
 
@@ -79,6 +82,17 @@ class AcceptanceTools(unittest.TestCase):
         ]:
             with self.subTest(changed=changed), self.assertRaises(ValueError):
                 self.project(observations={**self.data["observations"], "console": {**record, **changed}})
+
+    def test_media_layout_rejects_nested_scroll_and_clipped_desktop_targets(self):
+        layout = self.data["observations"]["list"]["layout"]
+        for invalid in (
+            None, {}, {"width": 1344}, {**layout, "width": 0}, {**layout, "height": True},
+            {**layout, "targetsOverflow": 23}, {**layout, "pathsOverflow": 1}, {**layout, "freeBelow": -8},
+        ):
+            with self.subTest(layout=invalid), self.assertRaises(ValueError):
+                self.data["observations"]["list"]["layout"] = invalid
+                self.project()
+        qa.check_media_layout({**layout, "height": 530, "freeBelow": -50})
 
     def test_no_agent_requires_delivery_and_silence(self):
         observed = self.data["observations"]

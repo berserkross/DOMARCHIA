@@ -50,6 +50,17 @@ def check_console_receipt(value):
         raise ValueError("缺少宽窄窗口对照或界面用例未通过")
 
 
+def check_media_layout(layout):
+    keys = {"width", "height", "targetsOverflow", "pathsOverflow", "freeBelow"}
+    if (not isinstance(layout, dict) or set(layout) != keys or any(type(v) is not int for v in layout.values())
+            or min(layout["width"], layout["height"]) <= 0):
+        raise ValueError("缺少媒体布局尺寸")
+    if layout["targetsOverflow"] or layout["pathsOverflow"]:
+        raise ValueError(f"播放器或诊断内出现嵌套滚动 {layout}")
+    if layout["width"] >= 1200 and layout["height"] >= 696 and layout["freeBelow"] < -1:
+        raise ValueError(f"桌面测试页的媒体选项未能同时显示 {layout}")
+
+
 def project(item, browser, manager, behaviors, sha256, suite, edition, peer_sha256):
     """Do not copy profiles, tabs, logs, identifiers, errors, or permission snapshots."""
     env = item.get("environment", {})
@@ -65,6 +76,8 @@ def project(item, browser, manager, behaviors, sha256, suite, edition, peer_sha2
         raise ValueError(name + " 用例缺失或重复")
     observations = item["observations"]
     check_console_receipt(observations.get("console"))
+    listing = observations.get("list")
+    check_media_layout(listing.get("layout") if isinstance(listing, dict) else None)
     local = edition == "noagent"
     peer = "standard" if local else "noagent"
     migration = observations.get("migration") or {}

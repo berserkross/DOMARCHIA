@@ -14,6 +14,8 @@ from selenium.webdriver.common.by import By
 from selenium.webdriver.common.keys import Keys
 from selenium.webdriver.support.ui import Select
 
+from qa_evidence import check_media_layout
+
 
 TOP = "http://127.0.0.1:18764"
 CROSS = "http://127.0.0.1:18765"
@@ -140,6 +142,21 @@ class FrameChecks:
             rows.append({key: row.get_dom_attribute("data-" + key) for key in ("frame", "path", "state", "count")})
         return output, rows
 
+    def media_layout(self):
+        # Measure before any item clicks or WebDriver scrolling.
+        layout = self.driver.execute_script("""
+            const [results, targets, paths] = arguments;
+            const bottom = el => el.getBoundingClientRect().bottom;
+            return {
+              width: innerWidth, height: innerHeight,
+              targetsOverflow: targets.scrollHeight - targets.clientHeight,
+              pathsOverflow: paths.scrollHeight - paths.clientHeight,
+              freeBelow: Math.floor(bottom(results) - bottom(targets))
+            };
+        """, self.shadow("#results"), self.shadow("#media-targets"), self.shadow("#media-paths"))
+        check_media_layout(layout)
+        return layout
+
     def open_page(self, path):
         self.driver.get(TOP + path)
         self.wait(lambda: self.qa.find_root(self.driver), "media-panel")
@@ -186,7 +203,7 @@ class FrameChecks:
         groups = self.rows("#media-targets fieldset")
         labels = [row.text for row in self.rows("#media-targets label")]
         kinds = [box.get_dom_attribute("data-kind") for box in self.rows("#media-targets input")]
-        self.observed["list"] = {"kinds": kinds, "labels": labels, "paths": rows}
+        self.observed["list"] = {"kinds": kinds, "labels": labels, "paths": rows, "layout": self.media_layout()}
         assert len(groups) == 4 and output.startswith("找到 5 个"), (labels, output)
         assert kinds == ["video", "video", "audio", "video", "audio"], kinds
         assert [node.text for node in self.rows("#media-targets legend")] == ["顶层页面", "iframe 1", "iframe 2", "iframe 3"]

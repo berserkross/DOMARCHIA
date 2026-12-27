@@ -1185,7 +1185,6 @@ ${source}
         ].join(" · "));
       }
       if (!items.length) node(targets, "span", "未找到媒体，待页面加载后重试");
-      targets.scrollTop = 0;
       root.querySelector("#media-selection").hidden = false;
     }
     return (result) => {
@@ -1446,16 +1445,16 @@ output:empty{display:none}
 #media header{gap:7px;flex-wrap:wrap;margin:0 0 8px}
 #media-scope{flex:1 0 130px;color:var(--text)}
 #media header button{font-size:13px;padding:5px 9px;min-height:31px}
-#media-targets,#media-paths{overflow:auto;overscroll-behavior:contain;max-height:27vh}
 #media-targets{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,186px),1fr));gap:8px}
 fieldset{margin:0;min-width:0;border:1px solid var(--edge);padding:10px 13px 13px;border-radius:10px}
 legend{font-weight:600;color:var(--gold);padding:0 6px}
-#media fieldset{padding:4px 7px 6px;font-size:13px}
+#media fieldset{padding:2px 7px 5px;font-size:13px}
 #media label,.site-warning label{display:flex;align-items:center;gap:8px;padding:6px;cursor:pointer;border-radius:5px}
+#media label{padding-block:4px}
 #media label:has(:checked){color:var(--mint);background:#213839}
 #media label:hover{background:var(--elev)}
 #media .hint{display:block;color:var(--alert);padding:2px 6px}
-#media-paths{margin-top:8px;max-height:13vh;color:var(--muted);font-size:13px}
+#media-paths{margin-top:8px;color:var(--muted);font-size:13px}
 #media-paths div{padding:3px 8px;border-left:2px solid #4e806e}
 #media-paths div:not([data-state=ack]){border-color:#af7645;color:var(--alert)}
 

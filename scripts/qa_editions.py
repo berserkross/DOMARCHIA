@@ -322,7 +322,7 @@ class LocalChecks(EditionChecks):
         assert "未发送" in self.shadow("#media-paths").text
         dialog = self.shadow("dialog")
         assert dialog.get_property("scrollWidth") <= dialog.get_property("clientWidth")
-        self.observed["list"] = {"kinds": kinds, "groups": groups, "paths": rows}
+        self.observed["list"] = {"kinds": kinds, "groups": groups, "paths": rows, "layout": self.media_layout()}
         self.screenshot("media")
         self.passed()
 

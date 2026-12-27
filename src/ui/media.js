@@ -69,7 +69,6 @@ export function mediaView(root, session, node) {
         duration(item.durationSec), item.paused ? "已暂停" : "播放中"].join(" · "));
     }
     if (!items.length) node(targets, "span", "未找到媒体，待页面加载后重试");
-    targets.scrollTop = 0;
     root.querySelector("#media-selection").hidden = false;
   }
 
