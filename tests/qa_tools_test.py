@@ -6,7 +6,7 @@ import runpy
 import sys
 import unittest
 from pathlib import Path, PurePath
-from unittest.mock import patch
+from unittest.mock import Mock, call, patch
 
 SCRIPTS = Path(__file__).resolve().parents[1] / "scripts"
 sys.path.insert(0, str(SCRIPTS))
@@ -61,6 +61,35 @@ class AcceptanceTools(unittest.TestCase):
                 main(["--verify", "firefox", "geckodriver"])
             with self.assertRaisesRegex(SystemExit, "typo"):
                 main(["--verify", "typo"])
+
+
+class DriverTools(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.tools = runpy.run_path(str(SCRIPTS / "qa-step4.py"))
+
+    def test_probe_restores_the_session_timeout_even_on_error(self):
+        for fails in [False, True]:
+            driver = Mock()
+            driver.timeouts.script = 30
+            if fails:
+                driver.execute_async_script.side_effect = RuntimeError("probe interrupted")
+                with self.assertRaises(RuntimeError):
+                    self.tools["extension_probe"](driver, "test")
+            else:
+                self.tools["extension_probe"](driver, "test")
+            self.assertEqual(driver.set_script_timeout.call_args_list, [call(3), call(30)])
+
+    def test_retry_only_the_unintercepted_local_script_once(self):
+        raw = self.tools["SERVER_URL"] + "/domarchia.user.js"
+        for urls, expected in [([raw], True), ([raw, "moz-extension://id/ask.html"], False),
+                               (["https://example.org/domarchia.user.js"], False)]:
+            driver = Mock()
+            driver.window_handles = list(range(len(urls)))
+            driver.switch_to.window.side_effect = lambda index: setattr(driver, "current_url", urls[index])
+            with contextlib.redirect_stdout(io.StringIO()):
+                self.assertEqual(self.tools["retry_local_install"](driver), expected)
+            self.assertEqual(driver.find_element.return_value.click.call_count, int(expected))
 
 
 if __name__ == "__main__":

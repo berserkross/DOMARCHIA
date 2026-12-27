@@ -305,14 +305,24 @@ def wait_until(driver, predicate, timeout, stage):
     raise StageFailure(stage, detail)
 
 
+def extension_probe(driver, script):
+    # WebDriver timeouts are session-wide. A stalled permission probe must
+    # neither monopolize installation nor shorten later playback samples.
+    previous = driver.timeouts.script
+    try:
+        driver.set_script_timeout(3)
+        return driver.execute_async_script(script)
+    finally:
+        driver.set_script_timeout(previous)
+
+
 def extension_storage(driver, handle):
     try:
         driver.switch_to.window(handle)
         if not safe_url(driver).startswith("moz-extension:"):
             return {"available": False, "reason": "not-extension-page"}
 
-        driver.set_script_timeout(3)
-        return driver.execute_async_script(
+        return extension_probe(driver,
             """
             const done = arguments[arguments.length - 1];
             (async () => {
@@ -487,9 +497,34 @@ def probe_test_page(driver):
             pass
 
 
+def retry_local_install(driver):
+    """Retry one missed interception, never a pending confirmation."""
+    raw = None
+    for handle in safe_handles(driver):
+        try:
+            driver.switch_to.window(handle)
+            url = safe_url(driver)
+            if url.startswith("moz-extension:") and re.search(r"confirm|ask|install", url, re.I):
+                return False
+            if url == SERVER_URL + "/domarchia.user.js":
+                raw = handle
+        except WebDriverException:
+            continue
+    if raw is None:
+        return False
+    driver.switch_to.window(raw)
+    if safe_url(driver) != SERVER_URL + "/domarchia.user.js":
+        return False
+    driver.get(INSTALL_URL)
+    driver.find_element(By.ID, "install").click()
+    print("INSTALL_RETRY raw-local-script")
+    return True
+
+
 def poll_installation(driver, result):
     deadline = time.monotonic() + INSTALL_TIMEOUT
     observations = []
+    confirmed = False
     next_behavior_check = time.monotonic() + 8
     while time.monotonic() < deadline:
         for handle in safe_handles(driver):
@@ -508,7 +543,10 @@ def poll_installation(driver, result):
                         "storage_keys": sorted(str(key) for key in storage.get("data", {}).keys()),
                     }
                     return True
-        click_install_controls(driver, result)
+        confirmed = click_install_controls(driver, result) or confirmed
+        if not confirmed and not result.get("install_retry") and retry_local_install(driver):
+            result["install_retry"] = True
+            continue
         if time.monotonic() >= next_behavior_check:
             next_behavior_check = time.monotonic() + 8
             if probe_test_page(driver):
@@ -573,8 +611,7 @@ def extension_permission_state(driver, handle):
         if not safe_url(driver).startswith("moz-extension:"):
             return {"available": False, "reason": "not-extension-page"}
 
-        driver.set_script_timeout(3)
-        return driver.execute_async_script(
+        return extension_probe(driver,
             """
             const done = arguments[arguments.length - 1];
             (async () => {

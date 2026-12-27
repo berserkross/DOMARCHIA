@@ -58,6 +58,7 @@ def project(item, browser, manager, behaviors, sha256, suite):
                                           "failed_stage", "world", "passed")}
     public["environment"] = {key: env[key] for key in env_fields}
     public["installation"] = item["installation"]["status"]
+    public["install_retry"] = item.get("install_retry") is True
     public["permissions"] = item["permission"].get("status")
     public["permission_via"] = item["permission"].get("via")
     public["observations"] = {key: item["observations"][key] for key in OBSERVATIONS}
