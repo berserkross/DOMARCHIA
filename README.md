@@ -28,7 +28,7 @@
 | 目的 | 操作 |
 |---|---|
 | 调整播放速度 | 点击主球，搜索「媒速」，输入 0.25 到 4 之间的倍速，再点击「媒体倍速」。默认调整顶层页面和可达 iframe 内的全部音视频。 |
-| 只调整某几个播放器 | 点击「媒体列表」，按页面分组勾选一个或多个音视频，再点「媒体倍速」。每个跨源 iframe 一次最多选 100 项。「清空选择」或重新列出后恢复全部调整。若目标已失效，请重新列出并勾选。 |
+| 只调整某几个播放器 | 点击「媒体列表」，按页面分组勾选一个或多个音视频，再点「媒体倍速」。每个跨源 iframe 一次最多选 100 项。收起列表会保留选择。「清空选择」或重新列出后恢复全部调整。若目标已失效，请重新列出并勾选。 |
 | 复制页面内容 | 点击「选取元素」，悬停预览后点击目标，再选「复制文本」或「复制 HTML」。按 Esc 或点「取消选取」会保留上次选择。 |
 | 描边与密码显形 | 「元素描边」接受颜色与线宽。「显示密码」会在每次运行前请求确认。 |
 | 保存常用操作 | 进入「管理按钮」，选择注册动作，新增按钮并保存名称和参数。内置按钮可以改名、隐藏及恢复显示。 |
@@ -39,13 +39,13 @@
 
 | 浏览器 · 管理器 | 状态 | 说明 |
 |---|---|---|
-| Firefox 163.0a1 Nightly · Tampermonkey 5.5.0 | **实测 10 / 10** | 主要承载平台 |
-| Firefox 163.0a1 Nightly · Violentmonkey 2.50.0 | **实测 10 / 10** | 无需额外授权 |
-| Firefox 163.0a1 Nightly · ScriptCat 1.5.2 | **实测 10 / 10** | 需先在 `about:addons` 手动开两个可选权限，见上一节 |
-| Chrome / Edge · 任意管理器 | **未实测** | 只用到了 GM 存储、剪贴板与标准 DOM，未针对 Chromium 做验证 |
+| Firefox 163.0a1 Nightly · Tampermonkey 5.5.0 | **实测 22 / 22** | 主要承载平台 |
+| Firefox 163.0a1 Nightly · Violentmonkey 2.50.0 | **实测 22 / 22** | 无需额外授权 |
+| Firefox 163.0a1 Nightly · ScriptCat 1.5.2 | **实测 22 / 22** | 在 `about:addons` 开启两个可选权限，见安装说明 |
+| Chrome / Edge · 任意管理器 | **未实测** | 未针对 Chromium 做代理注入与端口验证 |
 | Safari · Userscripts 等 | **未实测** | 不支持 `GM.*` 同步 API 的管理器无法保存配置 |
 
-逐项行为与复现命令见 [Step 4 验收记录](artifacts/20261203-step4/验收记录.md)。
+查看 [v0.2.0 真机验收记录](artifacts/20261228-v02/验收记录.md)、[媒体列表实机截图](artifacts/20261228-v02/media.png)与[上一版回归基线](artifacts/20261203-step4/验收记录.md)。
 
 - **面板只在顶层挂载。** 普通播放器容器进入全屏时会携带控制台。视频或 iframe 进入原生全屏前可先调速。
 - **媒体范围。** 扫描最多 8 层同源 iframe，并联系这些页面直接嵌入的第一层跨源 iframe。代理也会扫描自身同源子树，遇到下一层跨源 iframe 即停止。控制台跳过禁止脚本的沙箱 iframe，即使管理器可能在其中注入代理。正在导航或未注入代理的页面可能无响应。媒体列表与选择只留在当前页面。
@@ -86,20 +86,20 @@ esbuild 输出可读的 ES2020 单文件，产物必须小于 1,800,000 字节�
 
 当前 **27 项测试**，覆盖命令注册与停用、配置导入与存储、黑名单、敏感动作逐次确认、代理请求校验、跨源端口、沙箱限制、超时分类、目标选择与导航失效。
 
-开发基线是 Node 22（见 `.nvmrc`），与 CI 一致。真机验收所用的浏览器与三种管理器版本冻结在 `scripts/qa-assets.lock.json`，重建用 `python scripts/fetch-qa-assets.py`。
+开发基线是 Node 22（见 `.nvmrc`）和 pnpm 9，与 CI 一致。若本机 pnpm 12 报 `ERR_PNPM_IGNORED_BUILDS`，可用 `pnpm install --frozen-lockfile --ignore-scripts --config.strictDepBuilds=false` 仅本次跳过安装脚本，随后运行上面的构建与检查。真机验收所用的浏览器与三种管理器版本冻结在 `scripts/qa-assets.lock.json`，重建用 `python scripts/fetch-qa-assets.py`。
 
 CI 与本地跑同样的四项检查。`pnpm check:docs` 核对 README 里的版本号、一键安装链接、测试数量、相对路径和 pnpm 命令。
 
 GitHub 的语言统计按文件后缀判定，`dist/` 的产物与 `src/` 算同一种语言，不会被单独排除；仓库同时提交模块化源码与单文件产物，看实现请以 `src/` 为准。
 
-设计取舍与不变量记在 `ADR/` 下；命令的 JSON 格式见 [社区命令 JSON 草案](docs/community-commands.md)；维护授权边界与交接清单见 [DSH 维护交接](docs/handoff-dsh.md)。
+设计取舍与不变量记在 `ADR/` 下。另见 [iframe 媒体控制决策](ADR/0007-iframe-media-control.md)、[社区命令 JSON 草案](docs/community-commands.md)及[维护交接](docs/handoff-dsh.md)。
 
 ### 发布
 
 1. **同时改三处版本号**：`scripts/header.txt` 的 `@version`、`package.json` 的 `version`、本文件标题的 `· vX.Y.Z`。`check:docs` 会校验三者一致。
 2. 跑 `pnpm build`、`pnpm check:dist`、`pnpm check:docs`、`node --test`，全绿后由获授权的发布者用同一产物跑三款管理器验收。
-3. 提交并推送 `main`，打 `vX.Y.Z` 标签。
-4. 建 Release，附 `dist/domarchia.user.js` 的 SHA-256。安装链接指向 `main` 分支的同一个文件，发版后核对公开链接与本次产物一致。
+3. 提交并推送 `main`，确认对应提交的 CI 通过，再打 `vX.Y.Z` 标签。
+4. 建 Release，上传 `dist/domarchia.user.js` 并注明 SHA-256。核对附件和 `main` 安装链接与验收产物一致。
 
 ## 迭代记录
 
@@ -111,6 +111,8 @@ GitHub 的语言统计按文件后缀判定，`dist/` 的产物与 `src/` 算同
 | Step 4 收尾 | `148557c` | 验收脚本改经 `about:addons` 自动授权（手动安装仍需自己点两个开关）；三种管理器全部 10 / 10 |
 | 文档 | `a1f652d` | 安装步骤、排障、兼容限制与隐私权限 |
 | 文档守护 | `fa4f46a` | `check:docs` 接入 CI；迭代记录、发布流程与来源说明 |
+| iframe 前置探针 | `fbf4d4a` | 三款管理器的执行环境、来源识别及端口验证 |
+| **v0.2.0** | `de58f1b` | 媒体列表、同源及跨源调速、定向选择、失效提示与逐帧诊断，三款管理器各 22 / 22 |
 
 ## 项目来源与归属
 

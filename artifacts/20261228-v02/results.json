@@ -1,0 +1,690 @@
+{
+  "version": "0.2.0",
+  "distribution": "dist/domarchia.user.js",
+  "bytes": 51750,
+  "sha256": "b461661b3e0eea10db32be325d75abca4e9f9eb22b1b757ef2dfdcb8b2ea5a1f",
+  "source_commit": "de58f1b",
+  "results": [
+    {
+      "manager": "tampermonkey",
+      "environment": {
+        "firefox": "163.0a1",
+        "build_id": "20261202095609",
+        "geckodriver": "0.36.0",
+        "headless": true,
+        "manager_version": "5.5.0",
+        "fresh_profile": true
+      },
+      "sha256": "b461661b3e0eea10db32be325d75abca4e9f9eb22b1b757ef2dfdcb8b2ea5a1f",
+      "started_at": "2026-12-28T02:57:24+08:00",
+      "finished_at": "2026-12-28T02:58:03+08:00",
+      "status": "passed",
+      "failed_stage": null,
+      "world": "content-sandbox",
+      "passed": [
+        "installed-top",
+        "iframe",
+        "picker",
+        "复制文本",
+        "复制 HTML",
+        "danger-confirm",
+        "sandbox",
+        "page",
+        "passive-blacklist",
+        "storage-blacklist",
+        "fullscreen",
+        "media-no-ui",
+        "media-list",
+        "referrer-path",
+        "same-rate",
+        "nested-rate",
+        "cross-rate",
+        "target-selection",
+        "stale",
+        "sandbox-controls",
+        "navigating",
+        "world-probe"
+      ],
+      "observations": {
+        "blacklist": {
+          "before": [
+            [],
+            1
+          ],
+          "after_page_request": [
+            [
+              "media:rate"
+            ],
+            1.25
+          ]
+        },
+        "list": {
+          "kinds": [
+            "video",
+            "video",
+            "audio",
+            "video",
+            "audio"
+          ],
+          "labels": [
+            "视频 · 时长未知 · 已暂停",
+            "视频 · 时长未知 · 已暂停",
+            "音频 · 时长未知 · 已暂停",
+            "视频 · 时长未知 · 已暂停",
+            "音频 · 时长未知 · 已暂停"
+          ],
+          "paths": [
+            {
+              "frame": "3",
+              "path": "port",
+              "state": "ack",
+              "count": "2"
+            }
+          ]
+        },
+        "all": {
+          "rates": [
+            2,
+            2,
+            2,
+            2,
+            2
+          ],
+          "paths": [
+            {
+              "frame": "3",
+              "path": "port",
+              "state": "ack",
+              "count": "2"
+            }
+          ],
+          "message": "已调整 5 个媒体元素；跨源 frame 1 个已响应（1 成功 / 0 错误），0 个未响应，0 个无法校验；路径：端口 1 / 回退 0 / 不可用 0"
+        },
+        "selected": [
+          {
+            "rates": [
+              2,
+              1.5,
+              2,
+              2,
+              2
+            ],
+            "paths": []
+          },
+          {
+            "rates": [
+              2,
+              1.5,
+              2,
+              2,
+              2
+            ],
+            "paths": []
+          },
+          {
+            "rates": [
+              2,
+              1.5,
+              2,
+              2,
+              1.5
+            ],
+            "paths": [
+              {
+                "frame": "3",
+                "path": "port",
+                "state": "ack",
+                "count": "1"
+              }
+            ]
+          },
+          {
+            "rates": [
+              2,
+              1.5,
+              2,
+              2,
+              1.5
+            ],
+            "paths": [
+              {
+                "frame": "3",
+                "path": "port",
+                "state": "ack",
+                "count": "1"
+              }
+            ]
+          }
+        ],
+        "stale": {
+          "rates": [
+            2,
+            1,
+            2,
+            1
+          ],
+          "paths": [
+            {
+              "frame": "3",
+              "path": "port",
+              "state": "stale",
+              "count": null
+            }
+          ],
+          "message": "已调整 0 个媒体元素；2 个目标已失效，请刷新媒体列表；跨源 frame 1 个已响应（0 成功 / 1 错误），0 个未响应，0 个无法校验；路径：端口 1 / 回退 0 / 不可用 0"
+        },
+        "reselected": {
+          "rates": [
+            2,
+            1.5,
+            2,
+            1.5
+          ],
+          "paths": [
+            {
+              "frame": "3",
+              "path": "port",
+              "state": "ack",
+              "count": "1"
+            }
+          ]
+        },
+        "sandbox": {
+          "no_scripts": {
+            "frame": "1",
+            "path": "none",
+            "state": "unsupported",
+            "count": null
+          },
+          "opaque_allow_scripts": {
+            "frame": "2",
+            "path": "port",
+            "state": "ack",
+            "count": "2"
+          },
+          "no_match": {
+            "frame": "3",
+            "path": "port",
+            "state": "no-agent",
+            "count": null
+          },
+          "page_list_probe": "ack"
+        },
+        "navigating": {
+          "paths": [
+            {
+              "frame": "1",
+              "path": "none",
+              "state": "navigating",
+              "count": null
+            }
+          ],
+          "message": "已调整 0 个媒体元素；跨源 frame 0 个已响应（0 成功 / 0 错误），0 个未响应，0 个无法校验，1 个导航中；路径：端口 0 / 回退 0 / 不可用 1"
+        },
+        "probe": {
+          "frame_sees_top": true,
+          "source_reply": true,
+          "top_sees_frame": true,
+          "port_reply": true
+        }
+      },
+      "installation": "installed-behavior-probe",
+      "permissions": null,
+      "permission_via": null
+    },
+    {
+      "manager": "violentmonkey",
+      "environment": {
+        "firefox": "163.0a1",
+        "build_id": "20261202095609",
+        "geckodriver": "0.36.0",
+        "headless": true,
+        "manager_version": "2.50.0",
+        "fresh_profile": true
+      },
+      "sha256": "b461661b3e0eea10db32be325d75abca4e9f9eb22b1b757ef2dfdcb8b2ea5a1f",
+      "started_at": "2026-12-28T02:56:54+08:00",
+      "finished_at": "2026-12-28T02:57:23+08:00",
+      "status": "passed",
+      "failed_stage": null,
+      "world": "content-sandbox",
+      "passed": [
+        "installed-top",
+        "iframe",
+        "picker",
+        "复制文本",
+        "复制 HTML",
+        "danger-confirm",
+        "sandbox",
+        "page",
+        "passive-blacklist",
+        "storage-blacklist",
+        "fullscreen",
+        "media-no-ui",
+        "media-list",
+        "referrer-path",
+        "same-rate",
+        "nested-rate",
+        "cross-rate",
+        "target-selection",
+        "stale",
+        "sandbox-controls",
+        "navigating",
+        "world-probe"
+      ],
+      "observations": {
+        "blacklist": {
+          "before": [
+            [],
+            1
+          ],
+          "after_page_request": [
+            [
+              "media:rate"
+            ],
+            1.25
+          ]
+        },
+        "list": {
+          "kinds": [
+            "video",
+            "video",
+            "audio",
+            "video",
+            "audio"
+          ],
+          "labels": [
+            "视频 · 时长未知 · 已暂停",
+            "视频 · 时长未知 · 已暂停",
+            "音频 · 时长未知 · 已暂停",
+            "视频 · 时长未知 · 已暂停",
+            "音频 · 时长未知 · 已暂停"
+          ],
+          "paths": [
+            {
+              "frame": "3",
+              "path": "port",
+              "state": "ack",
+              "count": "2"
+            }
+          ]
+        },
+        "all": {
+          "rates": [
+            2,
+            2,
+            2,
+            2,
+            2
+          ],
+          "paths": [
+            {
+              "frame": "3",
+              "path": "port",
+              "state": "ack",
+              "count": "2"
+            }
+          ],
+          "message": "已调整 5 个媒体元素；跨源 frame 1 个已响应（1 成功 / 0 错误），0 个未响应，0 个无法校验；路径：端口 1 / 回退 0 / 不可用 0"
+        },
+        "selected": [
+          {
+            "rates": [
+              2,
+              1.5,
+              2,
+              2,
+              2
+            ],
+            "paths": []
+          },
+          {
+            "rates": [
+              2,
+              1.5,
+              2,
+              2,
+              2
+            ],
+            "paths": []
+          },
+          {
+            "rates": [
+              2,
+              1.5,
+              2,
+              2,
+              1.5
+            ],
+            "paths": [
+              {
+                "frame": "3",
+                "path": "port",
+                "state": "ack",
+                "count": "1"
+              }
+            ]
+          },
+          {
+            "rates": [
+              2,
+              1.5,
+              2,
+              2,
+              1.5
+            ],
+            "paths": [
+              {
+                "frame": "3",
+                "path": "port",
+                "state": "ack",
+                "count": "1"
+              }
+            ]
+          }
+        ],
+        "stale": {
+          "rates": [
+            2,
+            1,
+            2,
+            1
+          ],
+          "paths": [
+            {
+              "frame": "3",
+              "path": "port",
+              "state": "stale",
+              "count": null
+            }
+          ],
+          "message": "已调整 0 个媒体元素；2 个目标已失效，请刷新媒体列表；跨源 frame 1 个已响应（0 成功 / 1 错误），0 个未响应，0 个无法校验；路径：端口 1 / 回退 0 / 不可用 0"
+        },
+        "reselected": {
+          "rates": [
+            2,
+            1.5,
+            2,
+            1.5
+          ],
+          "paths": [
+            {
+              "frame": "3",
+              "path": "port",
+              "state": "ack",
+              "count": "1"
+            }
+          ]
+        },
+        "sandbox": {
+          "no_scripts": {
+            "frame": "1",
+            "path": "none",
+            "state": "unsupported",
+            "count": null
+          },
+          "opaque_allow_scripts": {
+            "frame": "2",
+            "path": "port",
+            "state": "ack",
+            "count": "2"
+          },
+          "no_match": {
+            "frame": "3",
+            "path": "port",
+            "state": "no-agent",
+            "count": null
+          },
+          "page_list_probe": "ack"
+        },
+        "navigating": {
+          "paths": [
+            {
+              "frame": "1",
+              "path": "none",
+              "state": "navigating",
+              "count": null
+            }
+          ],
+          "message": "已调整 0 个媒体元素；跨源 frame 0 个已响应（0 成功 / 0 错误），0 个未响应，0 个无法校验，1 个导航中；路径：端口 0 / 回退 0 / 不可用 1"
+        },
+        "probe": {
+          "frame_sees_top": true,
+          "source_reply": true,
+          "top_sees_frame": true,
+          "port_reply": true
+        }
+      },
+      "installation": "stored",
+      "permissions": null,
+      "permission_via": null
+    },
+    {
+      "manager": "scriptcat",
+      "environment": {
+        "firefox": "163.0a1",
+        "build_id": "20261202095609",
+        "geckodriver": "0.36.0",
+        "headless": false,
+        "manager_version": "1.5.2",
+        "fresh_profile": true
+      },
+      "sha256": "b461661b3e0eea10db32be325d75abca4e9f9eb22b1b757ef2dfdcb8b2ea5a1f",
+      "started_at": "2026-12-28T02:58:04+08:00",
+      "finished_at": "2026-12-28T02:58:34+08:00",
+      "status": "passed",
+      "failed_stage": null,
+      "world": "content-sandbox",
+      "passed": [
+        "installed-top",
+        "iframe",
+        "picker",
+        "复制文本",
+        "复制 HTML",
+        "danger-confirm",
+        "sandbox",
+        "page",
+        "passive-blacklist",
+        "storage-blacklist",
+        "fullscreen",
+        "media-no-ui",
+        "media-list",
+        "referrer-path",
+        "same-rate",
+        "nested-rate",
+        "cross-rate",
+        "target-selection",
+        "stale",
+        "sandbox-controls",
+        "navigating",
+        "world-probe"
+      ],
+      "observations": {
+        "blacklist": {
+          "before": [
+            [],
+            1
+          ],
+          "after_page_request": [
+            [
+              "media:rate"
+            ],
+            1.25
+          ]
+        },
+        "list": {
+          "kinds": [
+            "video",
+            "video",
+            "audio",
+            "video",
+            "audio"
+          ],
+          "labels": [
+            "视频 · 时长未知 · 已暂停",
+            "视频 · 时长未知 · 已暂停",
+            "音频 · 时长未知 · 已暂停",
+            "视频 · 时长未知 · 已暂停",
+            "音频 · 时长未知 · 已暂停"
+          ],
+          "paths": [
+            {
+              "frame": "3",
+              "path": "port",
+              "state": "ack",
+              "count": "2"
+            }
+          ]
+        },
+        "all": {
+          "rates": [
+            2,
+            2,
+            2,
+            2,
+            2
+          ],
+          "paths": [
+            {
+              "frame": "3",
+              "path": "port",
+              "state": "ack",
+              "count": "2"
+            }
+          ],
+          "message": "已调整 5 个媒体元素；跨源 frame 1 个已响应（1 成功 / 0 错误），0 个未响应，0 个无法校验；路径：端口 1 / 回退 0 / 不可用 0"
+        },
+        "selected": [
+          {
+            "rates": [
+              2,
+              1.5,
+              2,
+              2,
+              2
+            ],
+            "paths": []
+          },
+          {
+            "rates": [
+              2,
+              1.5,
+              2,
+              2,
+              2
+            ],
+            "paths": []
+          },
+          {
+            "rates": [
+              2,
+              1.5,
+              2,
+              2,
+              1.5
+            ],
+            "paths": [
+              {
+                "frame": "3",
+                "path": "port",
+                "state": "ack",
+                "count": "1"
+              }
+            ]
+          },
+          {
+            "rates": [
+              2,
+              1.5,
+              2,
+              2,
+              1.5
+            ],
+            "paths": [
+              {
+                "frame": "3",
+                "path": "port",
+                "state": "ack",
+                "count": "1"
+              }
+            ]
+          }
+        ],
+        "stale": {
+          "rates": [
+            2,
+            1,
+            2,
+            1
+          ],
+          "paths": [
+            {
+              "frame": "3",
+              "path": "port",
+              "state": "stale",
+              "count": null
+            }
+          ],
+          "message": "已调整 0 个媒体元素；2 个目标已失效，请刷新媒体列表；跨源 frame 1 个已响应（0 成功 / 1 错误），0 个未响应，0 个无法校验；路径：端口 1 / 回退 0 / 不可用 0"
+        },
+        "reselected": {
+          "rates": [
+            2,
+            1.5,
+            2,
+            1.5
+          ],
+          "paths": [
+            {
+              "frame": "3",
+              "path": "port",
+              "state": "ack",
+              "count": "1"
+            }
+          ]
+        },
+        "sandbox": {
+          "no_scripts": {
+            "frame": "1",
+            "path": "none",
+            "state": "unsupported",
+            "count": null
+          },
+          "opaque_allow_scripts": {
+            "frame": "2",
+            "path": "port",
+            "state": "ack",
+            "count": "2"
+          },
+          "no_match": {
+            "frame": "3",
+            "path": "port",
+            "state": "no-agent",
+            "count": null
+          },
+          "page_list_probe": "ack"
+        },
+        "navigating": {
+          "paths": [
+            {
+              "frame": "1",
+              "path": "none",
+              "state": "navigating",
+              "count": null
+            }
+          ],
+          "message": "已调整 0 个媒体元素；跨源 frame 0 个已响应（0 成功 / 0 错误），0 个未响应，0 个无法校验，1 个导航中；路径：端口 0 / 回退 0 / 不可用 1"
+        },
+        "probe": {
+          "frame_sees_top": true,
+          "source_reply": true,
+          "top_sees_frame": true,
+          "port_reply": true
+        }
+      },
+      "installation": "stored",
+      "permissions": "granted",
+      "permission_via": "about:addons"
+    }
+  ]
+}

@@ -55,13 +55,14 @@ GitHub Actions 检查构建、产物一致性、文档一致性与 Node 测试�
 
 - 仓库：`E:\Users\Ibash\Documents\ChatGPT\DOMARCHIA`，默认分支 `main`。
 - 验收资产在 `tmp/20261203-step4/`（已被 git 忽略，不入库）：Firefox 163.0a1 Nightly（build 20261202095609）、geckodriver 0.36.0、Tampermonkey 5.5.0、Violentmonkey 2.50.0、ScriptCat 1.5.2 的 XPI。
-- 运行验收：`python scripts/qa-step4.py`（三种管理器），或指定其一。无头可跑；`DOMARCHIA_HEADFUL=1` 用有头窗口。摘要见 `tmp/20261203-step4/summary.md`，也可 `python scripts/qa-step4.py --summary` 重出。
+- 在已安装 Selenium 的 Python 环境运行 `python scripts/qa-step4.py`。默认逐个验证三种管理器，也可指定其一。`DOMARCHIA_HEADFUL=1` 对全部管理器显示浏览器窗口，`DOMARCHIA_SC_HEADFUL=1` 只对 ScriptCat 显示。双源测试使用本机 18764、18765 两个端口。
+- 资产与运行结果分离。设置 `DOMARCHIA_QA_OUTPUT` 指向本轮专用草稿目录，未设置时默认使用 `tmp/qa-step4/`。该目录包含临时浏览器配置和原始日志。正式记录只保留脱敏结果和本地测试页截图。用 `python scripts/qa-step4.py --summary` 复核结果与当前产物是否匹配。
 - 资产版本冻结在 `scripts/qa-assets.lock.json`（Firefox 163.0a1 build 20261202095609、geckodriver 0.36.0、Tampermonkey 5.5.0、Violentmonkey 2.50.0、ScriptCat 1.5.2），每项带 sha256。重建：`python scripts/fetch-qa-assets.py`；只校验：`python scripts/fetch-qa-assets.py --verify`。不要用 latest，浏览器升级会让 `about:addons` 的 DOM 变。
 - Node 基线 22（见 `.nvmrc`），与 CI 一致；本机 24 也能跑，但以 22 为准。
 
 ## 5. 已知缺口（下一阶段候选）
 
-1. **iframe 内的媒体控制**未实现——跨域 iframe 的音视频目前打不到。
+1. **iframe 媒体控制已在 v0.2.0 实现**。见 [ADR 0007](../ADR/0007-iframe-media-control.md)。后续可评估逐帧黑名单、跨源嵌套与媒体指纹风险。
 2. **Chromium 系与 Safari 未实测**，兼容表里如实标注"未实测"，不要改成"支持"。
 3. **`qa-step4.py` 未接入 CI**：它需要真实浏览器与扩展，跑在维护者本机。
 4. 黑名单是启动级，命中后页面内没有临时放行入口。
@@ -93,7 +94,7 @@ GitHub Actions 检查构建、产物一致性、文档一致性与 Node 测试�
 本地已通过：pnpm build / check:dist / check:docs / node --test
 ```
 
-维护者运行 `python scripts/qa-step4.py`，摘要在 `tmp/20261203-step4/summary.md`；也可用 `python scripts/qa-step4.py --summary` 从既有结果重出。
+由第 0 节明确授权的验收者按第 4 节运行脚本。交接时注明实测脚本的 SHA-256、三款管理器的结果和未测范围。
 
 ## 9. 接手第一步
 
@@ -101,4 +102,4 @@ GitHub Actions 检查构建、产物一致性、文档一致性与 Node 测试�
 
 1. `README.md`（用户视角：安装、排障、限制）
 2. `ADR/`（为什么这样设计，被否的方案是什么）
-3. `artifacts/20261203-step4/验收记录.md`（真机验收覆盖了什么、怎么复现）
+3. [v0.2.0 验收记录](../artifacts/20261228-v02/验收记录.md)（实测范围、对照和复现）
