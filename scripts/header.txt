@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         DOMARCHIA
 // @namespace    DOMARCHIA
-// @version      0.1.0
+// @version      0.2.0
 // @description  桌面网页控制台
 // @license      Apache-2.0
 // @match        *://*/*
