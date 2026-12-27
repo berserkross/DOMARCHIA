@@ -1,0 +1,448 @@
+{
+  "date": "2026-12-28",
+  "baseline": "f078cf7efd7e8f145a132eb5dfc576e1f00bc29c",
+  "inputs": {
+    "control.user.js": "1f61937737cd6e940132b773100aa21a32881676743b027aa4a9a649336799c4",
+    "limited.user.js": "64c05eec43d965d7d2feb3b601ab0a00dcd79f72391b8002bcd75a625e613c71"
+  },
+  "results": [
+    {
+      "manager": "tampermonkey",
+      "environment": {
+        "firefox": "163.0a1",
+        "build_id": "20261202095609",
+        "geckodriver": "0.36.0",
+        "headless": true,
+        "manager_version": "5.5.0",
+        "fresh_profile": true
+      },
+      "rounds": [
+        {
+          "top": {
+            "control": true,
+            "limited": true,
+            "rate": 1
+          },
+          "same": {
+            "control": true,
+            "limited": false,
+            "rate": 1.5
+          },
+          "same/inner": {
+            "control": true,
+            "limited": false,
+            "rate": 1
+          },
+          "cross": {
+            "control": true,
+            "limited": false,
+            "rate": 1
+          },
+          "cross/inner": {
+            "control": true,
+            "limited": false,
+            "rate": 1
+          },
+          "opaque": {
+            "control": true,
+            "limited": false,
+            "rate": 1
+          },
+          "noscripts": {
+            "control": true,
+            "limited": false,
+            "rate": 1
+          }
+        },
+        {
+          "top": {
+            "control": true,
+            "limited": true,
+            "rate": 1
+          },
+          "same": {
+            "control": true,
+            "limited": false,
+            "rate": 1.5
+          },
+          "same/inner": {
+            "control": true,
+            "limited": false,
+            "rate": 1
+          },
+          "cross": {
+            "control": true,
+            "limited": false,
+            "rate": 1
+          },
+          "cross/inner": {
+            "control": true,
+            "limited": false,
+            "rate": 1
+          },
+          "opaque": {
+            "control": true,
+            "limited": false,
+            "rate": 1
+          },
+          "noscripts": {
+            "control": true,
+            "limited": false,
+            "rate": 1
+          }
+        }
+      ],
+      "expected": true
+    },
+    {
+      "manager": "violentmonkey",
+      "environment": {
+        "firefox": "163.0a1",
+        "build_id": "20261202095609",
+        "geckodriver": "0.36.0",
+        "headless": true,
+        "manager_version": "2.50.0",
+        "fresh_profile": true
+      },
+      "rounds": [
+        {
+          "top": {
+            "control": true,
+            "limited": true,
+            "rate": 1
+          },
+          "same": {
+            "control": true,
+            "limited": false,
+            "rate": 1.5
+          },
+          "same/inner": {
+            "control": true,
+            "limited": false,
+            "rate": 1
+          },
+          "cross": {
+            "control": true,
+            "limited": false,
+            "rate": 1
+          },
+          "cross/inner": {
+            "control": true,
+            "limited": false,
+            "rate": 1
+          },
+          "opaque": {
+            "control": true,
+            "limited": false,
+            "rate": 1
+          },
+          "noscripts": {
+            "control": true,
+            "limited": false,
+            "rate": 1
+          }
+        },
+        {
+          "top": {
+            "control": true,
+            "limited": true,
+            "rate": 1
+          },
+          "same": {
+            "control": true,
+            "limited": false,
+            "rate": 1.5
+          },
+          "same/inner": {
+            "control": true,
+            "limited": false,
+            "rate": 1
+          },
+          "cross": {
+            "control": true,
+            "limited": false,
+            "rate": 1
+          },
+          "cross/inner": {
+            "control": true,
+            "limited": false,
+            "rate": 1
+          },
+          "opaque": {
+            "control": true,
+            "limited": false,
+            "rate": 1
+          },
+          "noscripts": {
+            "control": true,
+            "limited": false,
+            "rate": 1
+          }
+        }
+      ],
+      "expected": true
+    },
+    {
+      "manager": "scriptcat",
+      "environment": {
+        "firefox": "163.0a1",
+        "build_id": "20261202095609",
+        "geckodriver": "0.36.0",
+        "headless": false,
+        "manager_version": "1.5.2",
+        "fresh_profile": true
+      },
+      "rounds": [
+        {
+          "top": {
+            "control": true,
+            "limited": true,
+            "rate": 1
+          },
+          "same": {
+            "control": true,
+            "limited": false,
+            "rate": 1.5
+          },
+          "same/inner": {
+            "control": true,
+            "limited": false,
+            "rate": 1
+          },
+          "cross": {
+            "control": true,
+            "limited": false,
+            "rate": 1
+          },
+          "cross/inner": {
+            "control": true,
+            "limited": false,
+            "rate": 1
+          },
+          "opaque": {
+            "control": true,
+            "limited": false,
+            "rate": 1
+          },
+          "noscripts": {
+            "control": true,
+            "limited": false,
+            "rate": 1
+          }
+        },
+        {
+          "top": {
+            "control": true,
+            "limited": true,
+            "rate": 1
+          },
+          "same": {
+            "control": true,
+            "limited": false,
+            "rate": 1.5
+          },
+          "same/inner": {
+            "control": true,
+            "limited": false,
+            "rate": 1
+          },
+          "cross": {
+            "control": true,
+            "limited": false,
+            "rate": 1
+          },
+          "cross/inner": {
+            "control": true,
+            "limited": false,
+            "rate": 1
+          },
+          "opaque": {
+            "control": true,
+            "limited": false,
+            "rate": 1
+          },
+          "noscripts": {
+            "control": true,
+            "limited": false,
+            "rate": 1
+          }
+        }
+      ],
+      "expected": true
+    },
+    {
+      "manager": "violentmonkey",
+      "environment": {
+        "chrome": "159.0.8154.113",
+        "chromedriver": "159.0.8154.112",
+        "manager_version": "2.50.0",
+        "headless": true,
+        "fresh_profile": true
+      },
+      "rounds": [
+        {
+          "top": {
+            "control": true,
+            "limited": true,
+            "rate": 1
+          },
+          "same": {
+            "control": true,
+            "limited": false,
+            "rate": 1.5
+          },
+          "same/inner": {
+            "control": true,
+            "limited": false,
+            "rate": 1
+          },
+          "cross": {
+            "control": true,
+            "limited": false,
+            "rate": 1
+          },
+          "cross/inner": {
+            "control": true,
+            "limited": false,
+            "rate": 1
+          },
+          "opaque": {
+            "control": true,
+            "limited": false,
+            "rate": 1
+          },
+          "noscripts": {
+            "control": true,
+            "limited": false,
+            "rate": 1
+          }
+        },
+        {
+          "top": {
+            "control": true,
+            "limited": true,
+            "rate": 1
+          },
+          "same": {
+            "control": true,
+            "limited": false,
+            "rate": 1.5
+          },
+          "same/inner": {
+            "control": true,
+            "limited": false,
+            "rate": 1
+          },
+          "cross": {
+            "control": true,
+            "limited": false,
+            "rate": 1
+          },
+          "cross/inner": {
+            "control": true,
+            "limited": false,
+            "rate": 1
+          },
+          "opaque": {
+            "control": true,
+            "limited": false,
+            "rate": 1
+          },
+          "noscripts": {
+            "control": true,
+            "limited": false,
+            "rate": 1
+          }
+        }
+      ],
+      "expected": true
+    },
+    {
+      "manager": "scriptcat",
+      "environment": {
+        "chrome": "159.0.8154.113",
+        "chromedriver": "159.0.8154.112",
+        "manager_version": "1.5.2",
+        "headless": true,
+        "fresh_profile": true
+      },
+      "rounds": [
+        {
+          "top": {
+            "control": true,
+            "limited": true,
+            "rate": 1
+          },
+          "same": {
+            "control": true,
+            "limited": false,
+            "rate": 1.5
+          },
+          "same/inner": {
+            "control": true,
+            "limited": false,
+            "rate": 1
+          },
+          "cross": {
+            "control": true,
+            "limited": false,
+            "rate": 1
+          },
+          "cross/inner": {
+            "control": true,
+            "limited": false,
+            "rate": 1
+          },
+          "opaque": {
+            "control": true,
+            "limited": false,
+            "rate": 1
+          },
+          "noscripts": {
+            "control": true,
+            "limited": false,
+            "rate": 1
+          }
+        },
+        {
+          "top": {
+            "control": true,
+            "limited": true,
+            "rate": 1
+          },
+          "same": {
+            "control": true,
+            "limited": false,
+            "rate": 1.5
+          },
+          "same/inner": {
+            "control": true,
+            "limited": false,
+            "rate": 1
+          },
+          "cross": {
+            "control": true,
+            "limited": false,
+            "rate": 1
+          },
+          "cross/inner": {
+            "control": true,
+            "limited": false,
+            "rate": 1
+          },
+          "opaque": {
+            "control": true,
+            "limited": false,
+            "rate": 1
+          },
+          "noscripts": {
+            "control": true,
+            "limited": false,
+            "rate": 1
+          }
+        }
+      ],
+      "expected": true
+    }
+  ]
+}

@@ -68,6 +68,7 @@ GitHub Actions 检查构建、产物一致性、文档一致性与 Node 测试�
 2. 系统 Chrome 159 的 Violentmonkey 2.50.0、ScriptCat 1.5.2 已用官方 MV3 解压包验证。Chrome 的 Tampermonkey、商店安装流程、其他 Chromium 浏览器和 Safari 未实测。
 3. **`qa-step4.py` 未接入 CI**：它需要真实浏览器与扩展，跑在维护者本机。
 4. 黑名单是启动级，命中后页面内没有临时放行入口。
+5. [子页执行对照实验](../artifacts/20261228-noframes/README.md)验证了安装时使用 `@noframes` 的效果。在五组管理器的 60 个子页样本里，对照脚本全部执行，限制脚本均未执行。同源调速仍可由顶层完成。该实验独立于正式验收，未改变安装入口或子帧存储规则。
 
 ## 6. 边界升降级条件
 
