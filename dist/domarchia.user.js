@@ -655,6 +655,21 @@ ${source}
     }
     return line.trim();
   }
+  async function runSelection(request, registry, args, hooks) {
+    const selected = typeof request === "string" ? registry.get(request) : void 0;
+    async function current() {
+      const latest = await hooks.registry();
+      if (!hooks.active()) return false;
+      if (snapshot(selected) === snapshot(latest.get(request))) return true;
+      hooks.refresh(latest);
+      throw new Error("命令已变化或已被移除，本次未执行。按钮已更新，请核对后重新选择。");
+    }
+    if (!hooks.active() || selected?.enabled && !await current()) return "已取消";
+    return execute(request, registry, args, hooks.host, async (info) => {
+      if (!hooks.active() || !await hooks.confirm(info) || !hooks.active()) return false;
+      return !selected || current();
+    }, hooks.runners, hooks.context);
+  }
   async function execute(request, registry, args, host, confirm, runners = { sandbox: runSandbox, page: runPage }, context) {
     const command = typeof request === "string" ? registry.get(request) : request;
     if (!command?.enabled) throw new Error("命令不存在或已停用。手输 JS 请使用 eval: 前缀。");
@@ -1328,23 +1343,36 @@ ${source}
       q("#media-mode").hidden = false;
       q("#media-mode").textContent = session.mode === "top" ? "当前仅调整顶层媒体" : [session.localOnly && "仅调整顶层和同源媒体", session.mode === "filter" && "已启用 iframe 排除规则"].filter(Boolean).join(" · ");
     }
+    let runTicket = 0;
     async function run(request, args) {
-      if (dialog.dataset.conflict) return;
+      if (dialog.dataset.conflict || !dialog.open || q("#confirm") || q("#restore-preview")) return;
       const command = registry.get(request);
       const id = command?.actionId ?? command?.id;
       const media = id === "media:list" || id === "media:rate";
       const area = q("#media");
       if (media && area.inert) return;
+      const ticket = ++runTicket;
+      const active = () => ticket === runTicket && host.isConnected && dialog.open && !dialog.dataset.conflict && !q("#restore-preview");
       if (media) {
         area.inert = true;
         status("正在检查媒体…", true);
-      }
+      } else status(command ? "正在核对命令…" : "");
       try {
-        const result = await execute(request, registry, args, host, confirmRun, void 0, session);
+        const result = await runSelection(request, registry, args, {
+          host,
+          context: session,
+          confirm: confirmRun,
+          registry: store.registry,
+          refresh,
+          active
+        });
+        if (!active()) return;
         if (media && result?.type === id) {
           renderMedia(result);
           status(result.message, true);
         } else status(result);
+      } catch (error) {
+        if (active()) throw error;
       } finally {
         if (media) area.inert = false;
       }
@@ -1519,7 +1547,11 @@ ${source}
       if (!dragged || !e.detail) open();
     };
     q("#close").onclick = () => dialog.close();
-    dialog.addEventListener("close", () => q("#restore-preview")?.close());
+    dialog.addEventListener("close", () => {
+      runTicket++;
+      q("#confirm")?.close();
+      q("#restore-preview")?.close();
+    });
     search.oninput = render;
     function view(name, populate) {
       editor.hidden = editor.dataset.view === name && !editor.hidden;

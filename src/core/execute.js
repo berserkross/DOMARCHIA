@@ -1,3 +1,5 @@
+import { snapshot } from "./restore-preview.js";
+
 function runPage(source) {
   const script = document.createElement("script");
   // Only a display result crosses back. No userscript API or command listener is exposed.
@@ -42,6 +44,24 @@ export function parseLine(text, world) {
     return { kind: "script", name: "手输 JS", source, world, danger: true, enabled: true };
   }
   return line.trim();
+}
+
+// Never silently replace the command that the user chose or just approved.
+// A typed eval: has no stored record, but still goes through confirm().
+export async function runSelection(request, registry, args, hooks) {
+  const selected = typeof request === "string" ? registry.get(request) : undefined;
+  async function current() {
+    const latest = await hooks.registry();
+    if (!hooks.active()) return false;
+    if (snapshot(selected) === snapshot(latest.get(request))) return true;
+    hooks.refresh(latest);
+    throw new Error("命令已变化或已被移除，本次未执行。按钮已更新，请核对后重新选择。");
+  }
+  if (!hooks.active() || (selected?.enabled && !await current())) return "已取消";
+  return execute(request, registry, args, hooks.host, async info => {
+    if (!hooks.active() || !await hooks.confirm(info) || !hooks.active()) return false;
+    return !selected || current();
+  }, hooks.runners, hooks.context);
 }
 
 export async function execute(request, registry, args, host, confirm,

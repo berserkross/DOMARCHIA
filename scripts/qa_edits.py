@@ -190,6 +190,62 @@ def check_edits(checks, sample):
         assert button("media:rate", last=True).text == "显示"
         assert not driver.execute_script("return document.body.dataset.executed")
         passed()
+
+        # Return both tabs to a known registry and exercise invocation as
+        # well as saving. Only the local fixture ever sees these commands.
+        checks.stage("run-stale")
+        checks.open_page("/media/top")
+        checks.settings()
+        checks.restore(sample)
+        checks.open_page("/media/top")
+        driver.switch_to.window(b)
+        manage()
+        button("user:inert").click()
+        revised = "document.body.dataset.executed = 'revised'"
+        fill("#editor textarea", revised)
+        named("保存脚本")
+        visible('#editor [data-command="user:inert"]')
+        driver.switch_to.window(a)
+        named("⚠ Test script")
+        wait(lambda: "本次未执行" in shadow("output").text, "stale-before-confirm")
+        assert not rows("#confirm") and not driver.execute_script("return document.body.dataset.executed")
+        passed()
+
+        checks.stage("run-confirm")
+        named("⚠ Test script")
+        visible("#confirm pre")
+        assert shadow("#confirm pre").text == revised
+        driver.switch_to.window(b)
+        button("user:inert", last=True).click()
+        wait(lambda: not rows('#editor [data-command="user:inert"]'), "delete-during-confirm")
+        driver.switch_to.window(a)
+        click("#allow")
+        wait(lambda: "本次未执行" in shadow("output").text and "Test script" not in shadow("#commands").text,
+             "removed-during-confirm")
+        assert not rows("#confirm") and not driver.execute_script("return document.body.dataset.executed")
+        checks.screenshot("stale-command")
+        passed()
+
+        checks.stage("run-reselect")
+        click("#terminal")
+        fill("#editor textarea", "user:saved-rate")
+        driver.switch_to.window(b)
+        button("user:saved-rate").click()
+        fill('#editor input[type="number"]', "1.75")
+        named("保存按钮")
+        visible('#editor [data-command="user:saved-rate"]')
+        driver.switch_to.window(a)
+        named("运行命令")
+        wait(lambda: "本次未执行" in shadow("output").text, "stale-terminal")
+        assert checks.rates() == [1, 1, 1, 1, 1]
+        selected, = [row for row in rows("#commands .row")
+                     if row.find_element(By.TAG_NAME, "button").text == "Saved rate"]
+        assert selected.find_element(By.CSS_SELECTOR, 'input[type="number"]').get_property("value") == "1.75"
+        named("运行命令")
+        wait(lambda: "已调整 1 个" in shadow("output").text, "explicit-retry")
+        assert checks.rates() == [1.75, 1, 1, 1, 1]
+        assert not driver.execute_script("return document.body.dataset.executed")
+        passed()
     finally:
         if b in qa.safe_handles(driver):
             driver.switch_to.window(b)

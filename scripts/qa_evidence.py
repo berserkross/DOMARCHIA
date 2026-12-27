@@ -17,7 +17,7 @@ SUITE = (
 LOCK = json.loads((ROOT / "scripts/qa-assets.lock.json").read_text(encoding="utf-8"))
 MANAGERS = {"firefox": tuple(LOCK["managers"]), "chrome": tuple(LOCK["chrome_managers"])}
 EDIT_CASES = ("edit-independent", "edit-blacklist", "edit-scope", "edit-command", "edit-delete",
-              "edit-removed", "edit-builtin")
+              "edit-removed", "edit-builtin", "run-stale", "run-confirm", "run-reselect")
 SHARED = (
     "blacklist", "list", "all", "selected", "stale", "sandbox", "navigating", "playing", "inherited",
     "new_origin", "top_only", "restored", "edition", "migration", "dual", "preview", "edits",

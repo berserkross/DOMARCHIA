@@ -1083,6 +1083,8 @@ def shadow_query(driver, selector):
 
 
 def click_shadow(driver, selector):
+    if selector in ("#allow", "#deny"):
+        wait_until(driver, lambda: shadow_query(driver, selector).is_displayed(), 8, "confirm-ready")
     shadow_query(driver, selector).click()
 
 

@@ -228,6 +228,7 @@ class EditionChecks(FrameChecks):
         rates = self.rates()
         assert rates == [1.25, 1, 1, 1, 1], rates
         self.qa.click_named(driver, "⚠ Test script")
+        self.wait(lambda: self.shadow("#confirm pre").is_displayed(), "script-confirm")
         assert SAMPLE["commands"][1]["source"] == self.shadow("#confirm pre").text
         self.qa.click_shadow(driver, "#deny")
         self.wait(lambda: self.shadow("output").text == "已取消", "import-deny")

@@ -1,5 +1,5 @@
 import { pick } from "./picker.js";
-import { execute, parseLine } from "../core/execute.js";
+import { runSelection, parseLine } from "../core/execute.js";
 import { chooseWorld, showSettings } from "./settings.js";
 import { mediaView } from "./media.js";
 import { editNotice } from "./edit-conflict.js";
@@ -157,23 +157,32 @@ export function mountPanel(registry, store, session) {
       [session.localOnly && "仅调整顶层和同源媒体", session.mode === "filter" && "已启用 iframe 排除规则"]
         .filter(Boolean).join(" · ");
   }
+  let runTicket = 0;
   async function run(request, args) {
-    if (dialog.dataset.conflict) return;
+    if (dialog.dataset.conflict || !dialog.open || q("#confirm") || q("#restore-preview")) return;
     const command = registry.get(request);
     const id = command?.actionId ?? command?.id;
     const media = id === "media:list" || id === "media:rate";
     const area = q("#media");
     if (media && area.inert) return;
+    const ticket = ++runTicket;
+    const active = () => ticket === runTicket && host.isConnected && dialog.open &&
+      !dialog.dataset.conflict && !q("#restore-preview");
     if (media) {
       area.inert = true;
       status("正在检查媒体…", true);
-    }
+    } else status(command ? "正在核对命令…" : "");
     try {
-      const result = await execute(request, registry, args, host, confirmRun, undefined, session);
+      const result = await runSelection(request, registry, args, {
+        host, context: session, confirm: confirmRun, registry: store.registry, refresh, active,
+      });
+      if (!active()) return;
       if (media && result?.type === id) {
         renderMedia(result);
         status(result.message, true);
       } else status(result);
+    } catch (error) {
+      if (active()) throw error;
     } finally {
       if (media) area.inert = false;
     }
@@ -338,7 +347,11 @@ export function mountPanel(registry, store, session) {
   orb.onlostpointercapture = () => { start = null; };
   orb.onclick = e => { if (!dragged || !e.detail) open(); };
   q("#close").onclick = () => dialog.close();
-  dialog.addEventListener("close", () => q("#restore-preview")?.close());
+  dialog.addEventListener("close", () => {
+    runTicket++;
+    q("#confirm")?.close();
+    q("#restore-preview")?.close();
+  });
   search.oninput = render;
   function view(name, populate) {
     editor.hidden = editor.dataset.view === name && !editor.hidden;
