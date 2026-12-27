@@ -329,17 +329,25 @@ class FrameChecks:
         try:
             sample = driver.execute_async_script("""
                 const done = arguments[0], m = document.querySelector('audio');
-                const start = performance.now(), media = m.currentTime;
-                setTimeout(() => {
-                    const elapsed = (performance.now() - start) / 1000;
-                    done({elapsed, advanced: m.currentTime - media, rate: m.playbackRate, paused:m.paused});
-                }, 1200);
+                function sample(ms, report) {
+                    const start = performance.now(), media = m.currentTime;
+                    setTimeout(() => {
+                        const elapsed = (performance.now() - start) / 1000;
+                        report({elapsed, advanced: m.currentTime - media, rate: m.playbackRate, paused: m.paused});
+                    }, ms);
+                }
+                // Keep the immediate sample and measure the same continuously
+                // playing element again after audio buffers have settled.
+                sample(1200, early => sample(8000, steady => done({...early, steady})));
             """)
         finally:
             driver.switch_to.default_content()
         self.observed["playing"] = sample
         assert sample["rate"] == 2 and not sample["paused"], sample
         assert 1.6 <= sample["advanced"] / sample["elapsed"] <= 2.4, sample
+        steady = sample["steady"]
+        assert steady["rate"] == 2 and not steady["paused"], steady
+        assert 1.90 <= steady["advanced"] / steady["elapsed"] <= 2.10, steady
         self.passed()
 
     def nested_boundary(self):
