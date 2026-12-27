@@ -265,7 +265,7 @@ v0.2 同时支持同源与跨源 iframe 的媒体倍速，并提供媒体列表�
 2. 跨源 iframe（两个本地 origin）内的视频倍速生效；**必须收到 `ack` 或 `count>0`**。端口路径无回复记 `no-agent`，source 路径无回复记 `timeout`，两者都单独失败，不能靠“部分成功”过。
 3. iframe 内不出现控制台 UI；现有 `iframe` 用例（`qa-step4.py:1026-1030`）保持通过。
 4. 黑名单可证伪断言：顶层控制台未主动发包时，frame 代理保持被动，媒体 `playbackRate` 保持 1；顶层控制台不生成 nonce、不注册跨源监听。不要用“顶层被拦所以 frame 一定没被改”这种恒真推理。
-5. 沙箱对照按探针结果记录：`sandbox` **不带** `allow-scripts` 的 frame 作为“真没脚本”对照（无 ack、无回复）；`sandbox="allow-scripts"`（opaque origin）的 frame 不预判平台是否注入/回复——若注入了代理则须回复（端口路径记 `ack` 或 `rejected`），未注入记 `no-agent` 对照；source 路径不保证。两者结果分开记录。
+5. 沙箱对照分开记录。2026-12-28 首轮 Violentmonkey 在没有 `allow-scripts` 的 HTTP 沙箱中仍通过端口返回了两项媒体。仅凭页面脚本禁用不能推断扩展未注入。控制台扫描时显式跳过禁止脚本的 iframe，不发包、不调整、不计成功，记为 `unsupported`。用页面自行发送的只读列表请求另记该环境的实际注入情况。`sandbox="allow-scripts"` 的 opaque frame 按实际结果记录 `ack`、`rejected` 或 `no-agent`。另设不匹配脚本的 data 文档，必须走端口且实际无回复，单独验证 `no-agent`。不将主动跳过当作超时。
 6. 嵌套：同源嵌套 iframe 生效；跨源 frame 内部的跨源子 frame 不在 v0.2 保证范围（范围选择，不是平台不可能）。
 7. 导航竞态：执行时正在导航/尚未注入的 frame 不保证控制；不把它的 0 个媒体计入成功，结果单列。
 8. 每种管理器记录实际执行 world、三项探针结果、端口探针结果；验收摘要增加 `world` 列。`no-agent`、`timeout` 与 no-scripts 对照分开报告。

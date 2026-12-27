@@ -52,6 +52,9 @@ test("现代 GM 写入、删除、复制不传回调", async () => {
 
 test("正式产物在子 frame 跳过存储，顶层支持两种读取接口", async () => {
   const code = await readFile(new URL("../dist/domarchia.user.js", import.meta.url), "utf8");
+  assert.doesNotMatch(code, /^\/\/\s*@noframes/m);
+  assert.match(code, /^\/\/\s*@sandbox\s+DOM$/m);
+  assert.match(code, /^\/\/\s*@inject-into\s+content$/m);
   for (const mode of ["frame", "stub", "legacy", "modern"]) {
     let reads = 0, nonces = 0;
     const errors = [];

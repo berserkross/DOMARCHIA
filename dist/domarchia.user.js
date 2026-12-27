@@ -181,6 +181,10 @@
         for (const child of doc.querySelectorAll("iframe")) {
           if (!frameIds.has(child)) frameIds.set(child, ++nextFrame);
           const id = frameIds.get(child);
+          if (child.hasAttribute?.("sandbox") && !child.sandbox.contains("allow-scripts")) {
+            remote.push({ frame: id, state: "unsupported" });
+            continue;
+          }
           let nested, win;
           try {
             win = child.contentWindow;
@@ -263,8 +267,8 @@
       id: "media:rate",
       name: "媒体倍速",
       parameters: { rate: number("倍速", 2, 0.25, 4) },
-      async handler({ rate }, host, context) {
-        if (context) return context.frames.rate(rate, context.targets);
+      async handler({ rate, targets }, host, context) {
+        if (context) return context.frames.rate(rate, targets ?? context.targets);
         const media = document.querySelectorAll("video,audio");
         for (const element of media) element.playbackRate = rate;
         return "已调整 " + media.length + " 个媒体元素";
@@ -913,8 +917,13 @@ ${source}
         } else if (list) {
           const { local } = index.scan(win.document);
           const items = index.list(local).slice(0, 1e3).map(({ frame, ...item }) => item);
+          let referrerOrigin = "";
+          try {
+            referrerOrigin = httpOrigin(win.document.referrer);
+          } catch {
+          }
           lastList = data.nonce;
-          Object.assign(reply, { ok: true, items, referrerOrigin: httpOrigin(win.document.referrer) });
+          Object.assign(reply, { ok: true, items, referrerOrigin });
         } else if (data.listNonce && data.listNonce !== lastList) {
           fail("stale");
         } else {
@@ -929,7 +938,7 @@ ${source}
         else event.source.postMessage(reply, event.origin);
       } catch {
       } finally {
-        port?.close();
+        port?.close?.();
       }
     });
   }
@@ -1000,7 +1009,8 @@ ${source}
       } else {
         diagnostic.count = reply.count;
         diagnostic.stale = reply.stale;
-        result.acked.push(source);
+        if (reply.count === 0 && reply.stale > 0) diagnostic.state = "stale";
+        else result.acked.push(source);
         result.mediaCount += reply.count;
         result.stale += reply.stale;
       }
@@ -1074,9 +1084,17 @@ ${source}
   function createTopSession(blacklist, win = window) {
     const index = createMediaIndex();
     const hint = referrerHints(blacklist);
+    const session = {
+      frames: { list, rate },
+      targets: void 0,
+      nextNonce,
+      collect,
+      collectList,
+      send: (frame, packet, receive) => send(win, frame, packet, receive)
+    };
     function request(type, rate2) {
       return (source, receive) => {
-        const nonce = nextNonce();
+        const nonce = session.nextNonce();
         const packet = { ns: "domarchia", v: 1, type, nonce };
         if (type === "media:list") source.listNonce = nonce;
         else {
@@ -1086,13 +1104,13 @@ ${source}
             packet.listNonce = source.listNonce;
           }
         }
-        return send(win, source.win, packet, receive);
+        return session.send(source.win, packet, receive);
       };
     }
     async function list() {
       const { local, remote } = index.scan(win.document);
       const items = index.list(local);
-      const replies = await collectList(remote, request("media:list"));
+      const replies = await session.collectList(remote, request("media:list"));
       for (const { source, referrerOrigin, ...item } of replies.items) {
         items.push({ ...item, frame: source.frame, listNonce: source.listNonce, hint: hint(referrerOrigin) });
       }
@@ -1130,13 +1148,13 @@ ${source}
         groups.delete(group.frame);
       }
       for (const missing of groups.values()) stale += missing.length;
-      const replies = await collect(contacts, request("media:rate", value));
+      const replies = await session.collect(contacts, request("media:rate", value));
       count += replies.mediaCount;
       stale += replies.stale;
       const message = describe("已调整 " + count + " 个媒体元素", replies.diagnostics, stale);
       return { type: "media:rate", message, count, stale, diagnostics: replies.diagnostics ?? [] };
     }
-    return { frames: { list, rate }, targets: void 0 };
+    return session;
   }
 
   // src/main.js

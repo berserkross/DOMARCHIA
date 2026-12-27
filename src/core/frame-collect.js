@@ -66,7 +66,8 @@ async function aggregate(sources, send, timeoutMs, schedule, list) {
     } else {
       diagnostic.count = reply.count;
       diagnostic.stale = reply.stale;
-      result.acked.push(source);
+      if (reply.count === 0 && reply.stale > 0) diagnostic.state = "stale";
+      else result.acked.push(source);
       result.mediaCount += reply.count;
       result.stale += reply.stale;
     }

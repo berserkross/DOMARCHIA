@@ -184,6 +184,25 @@ test("改变来源、空来源与单个播放器拒写都不会导致成功数�
   assert.equal(child.messages.length, 0);
 });
 
+test("跨源目标全被删除时不显示成功，referrer 不可读也能重新选择", async () => {
+  const top = topPage(page());
+  const doc = page([media()]);
+  Object.defineProperty(doc, "referrer", { get() { throw new Error("not exposed"); } });
+  top.document.frames.push(remote(top, doc));
+  const { frames } = createTopSession(["https://host.example"], top);
+  const first = await frames.list();
+  assert.equal(first.items[0].hint, undefined);
+  doc.elements = [media()];
+  const removed = await frames.rate(3, first.items);
+  assert.equal(removed.count, 0);
+  assert.equal(removed.stale, 1);
+  assert.equal(removed.diagnostics[0].state, "stale");
+  assert.match(removed.message, /0 成功/);
+  assert.equal(doc.elements[0].playbackRate, 1);
+  assert.equal((await frames.rate(2, (await frames.list()).items)).count, 1);
+  assert.equal(doc.elements[0].playbackRate, 2);
+});
+
 test("跨源选项超限时先拒绝整个操作，不产生部分写入", async () => {
   const top = topPage(page([media()]));
   top.document.frames.push(remote(top, page(Array.from({ length: 101 }, () => media()))));
@@ -191,6 +210,21 @@ test("跨源选项超限时先拒绝整个操作，不产生部分写入", async
   const { items } = await frames.list();
   await assert.rejects(frames.rate(2, items), /最多选择 100/);
   assert.equal(top.document.elements[0].playbackRate, 1);
+});
+
+test("禁止脚本的沙箱既不直接改写，也不向已注入的代理发送请求", async () => {
+  const player = media();
+  const top = topPage(page());
+  const cross = remote(top, page([media()]));
+  const restrictions = { hasAttribute: key => key === "sandbox", sandbox: { contains: () => false } };
+  top.document.frames.push({ contentDocument: page([player]), ...restrictions }, Object.assign(cross, restrictions));
+  const { frames } = createTopSession([], top);
+  assert.equal((await frames.list()).items.length, 0);
+  const change = await frames.rate(3);
+  assert.equal(change.count, 0);
+  assert.equal(player.playbackRate, 1);
+  assert.equal(cross.messages.length, 0);
+  assert.ok(change.diagnostics.every(row => row.path === "none" && row.state === "unsupported"));
 });
 
 test("内置命令与自定义动作复用同一会话，选择不会进入用户参数", async () => {

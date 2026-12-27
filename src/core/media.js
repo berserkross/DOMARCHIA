@@ -15,6 +15,12 @@ export function createMediaIndex() {
       for (const child of doc.querySelectorAll("iframe")) {
         if (!frameIds.has(child)) frameIds.set(child, ++nextFrame);
         const id = frameIds.get(child);
+        // A manager can inject its own agent even where page scripts are
+        // disabled. Respect the embedding document's explicit restriction.
+        if (child.hasAttribute?.("sandbox") && !child.sandbox.contains("allow-scripts")) {
+          remote.push({ frame: id, state: "unsupported" });
+          continue;
+        }
         let nested, win;
         try { win = child.contentWindow; } catch { /* detached */ }
         try { nested = child.contentDocument; } catch { /* cross-origin */ }

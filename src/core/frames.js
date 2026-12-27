@@ -71,10 +71,14 @@ function describe(message, rows, stale = 0) {
 export function createTopSession(blacklist, win = window) {
   const index = createMediaIndex();
   const hint = referrerHints(blacklist);
+  const session = {
+    frames: { list, rate }, targets: undefined, nextNonce, collect, collectList,
+    send: (frame, packet, receive) => send(win, frame, packet, receive)
+  };
 
   function request(type, rate) {
     return (source, receive) => {
-      const nonce = nextNonce();
+      const nonce = session.nextNonce();
       const packet = { ns: "domarchia", v: 1, type, nonce };
       if (type === "media:list") source.listNonce = nonce;
       else {
@@ -84,14 +88,14 @@ export function createTopSession(blacklist, win = window) {
           packet.listNonce = source.listNonce;
         }
       }
-      return send(win, source.win, packet, receive);
+      return session.send(source.win, packet, receive);
     };
   }
 
   async function list() {
     const { local, remote } = index.scan(win.document);
     const items = index.list(local);
-    const replies = await collectList(remote, request("media:list"));
+    const replies = await session.collectList(remote, request("media:list"));
     for (const { source, referrerOrigin, ...item } of replies.items) {
       items.push({ ...item, frame: source.frame, listNonce: source.listNonce, hint: hint(referrerOrigin) });
     }
@@ -133,12 +137,12 @@ export function createTopSession(blacklist, win = window) {
       groups.delete(group.frame);
     }
     for (const missing of groups.values()) stale += missing.length;
-    const replies = await collect(contacts, request("media:rate", value));
+    const replies = await session.collect(contacts, request("media:rate", value));
     count += replies.mediaCount;
     stale += replies.stale;
     const message = describe("已调整 " + count + " 个媒体元素", replies.diagnostics, stale);
     return { type: "media:rate", message, count, stale, diagnostics: replies.diagnostics ?? [] };
   }
 
-  return { frames: { list, rate }, targets: undefined };
+  return session;
 }

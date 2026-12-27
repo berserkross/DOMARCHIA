@@ -24,8 +24,10 @@ export function startFrameAgent(win) {
       } else if (list) {
         const { local } = index.scan(win.document);
         const items = index.list(local).slice(0, 1000).map(({ frame, ...item }) => item);
+        let referrerOrigin = "";
+        try { referrerOrigin = httpOrigin(win.document.referrer); } catch { /* not exposed */ }
         lastList = data.nonce;
-        Object.assign(reply, { ok: true, items, referrerOrigin: httpOrigin(win.document.referrer) });
+        Object.assign(reply, { ok: true, items, referrerOrigin });
       } else if (data.listNonce && data.listNonce !== lastList) {
         fail("stale");
       } else {
@@ -38,6 +40,6 @@ export function startFrameAgent(win) {
       if (port) port.postMessage(reply);
       else event.source.postMessage(reply, event.origin);
     } catch { /* sender navigated or closed its port */ }
-    finally { port?.close(); }
+    finally { port?.close?.(); }
   });
 }

@@ -14,8 +14,8 @@ const number = (label, initial, min, max) => ({
 export const definitions = [
   {
     id: "media:rate", name: "媒体倍速", parameters: { rate: number("倍速", 2, 0.25, 4) },
-    async handler({ rate }, host, context) {
-      if (context) return context.frames.rate(rate, context.targets);
+    async handler({ rate, targets }, host, context) {
+      if (context) return context.frames.rate(rate, targets ?? context.targets);
       const media = document.querySelectorAll("video,audio");
       for (const element of media) element.playbackRate = rate;
       return "已调整 " + media.length + " 个媒体元素";
