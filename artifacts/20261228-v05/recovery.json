@@ -1,0 +1,313 @@
+{
+  "source_commit": "1aa5c2e84bfa0e51db65ac53180eaa6893008d90",
+  "version": "0.5.0",
+  "method": "open-panel-undo",
+  "results": [
+    {
+      "manager": "tampermonkey",
+      "edition": "standard",
+      "environment": {
+        "firefox": "163.0a1",
+        "build_id": "20261202095609",
+        "geckodriver": "0.36.0",
+        "headless": true,
+        "manager_version": "5.5.0",
+        "fresh_profile": true
+      },
+      "started_at": "2026-12-28T05:29:52+0800",
+      "finished_at": "2026-12-28T05:30:13+0800",
+      "manual": {
+        "panel_during_block": false,
+        "observed_seconds": 2,
+        "old_panel_live": true,
+        "recovered_on_reload": true,
+        "narrow_rule_preserved": true
+      },
+      "restore": {
+        "panel_during_block": false,
+        "observed_seconds": 2,
+        "old_panel_live": true,
+        "recovered_on_reload": true,
+        "narrow_rule_preserved": true
+      },
+      "sha256": "583d4d52bdc18260dd472a0cb92406ea635ed73626b6cdef8c36ac228a3ccfe2",
+      "suite_sha256": "73649f325ea8e6c165e1abbdb63c5887d8af02ec47836823b52cb67ab069310c",
+      "probe_sha256": "2a9e2da7671ceeb603f5c12a389ecef19a84d44f3fe4f020750f6ff5984392c5"
+    },
+    {
+      "manager": "violentmonkey",
+      "edition": "standard",
+      "environment": {
+        "firefox": "163.0a1",
+        "build_id": "20261202095609",
+        "geckodriver": "0.36.0",
+        "headless": true,
+        "manager_version": "2.50.0",
+        "fresh_profile": true
+      },
+      "started_at": "2026-12-28T05:30:15+0800",
+      "finished_at": "2026-12-28T05:30:32+0800",
+      "manual": {
+        "panel_during_block": false,
+        "observed_seconds": 2,
+        "old_panel_live": true,
+        "recovered_on_reload": true,
+        "narrow_rule_preserved": true
+      },
+      "restore": {
+        "panel_during_block": false,
+        "observed_seconds": 2,
+        "old_panel_live": true,
+        "recovered_on_reload": true,
+        "narrow_rule_preserved": true
+      },
+      "sha256": "583d4d52bdc18260dd472a0cb92406ea635ed73626b6cdef8c36ac228a3ccfe2",
+      "suite_sha256": "73649f325ea8e6c165e1abbdb63c5887d8af02ec47836823b52cb67ab069310c",
+      "probe_sha256": "2a9e2da7671ceeb603f5c12a389ecef19a84d44f3fe4f020750f6ff5984392c5"
+    },
+    {
+      "manager": "scriptcat",
+      "edition": "standard",
+      "environment": {
+        "firefox": "163.0a1",
+        "build_id": "20261202095609",
+        "geckodriver": "0.36.0",
+        "headless": false,
+        "manager_version": "1.5.2",
+        "fresh_profile": true
+      },
+      "started_at": "2026-12-28T05:30:34+0800",
+      "finished_at": "2026-12-28T05:30:58+0800",
+      "manual": {
+        "panel_during_block": false,
+        "observed_seconds": 2,
+        "old_panel_live": true,
+        "recovered_on_reload": true,
+        "narrow_rule_preserved": true
+      },
+      "restore": {
+        "panel_during_block": false,
+        "observed_seconds": 2,
+        "old_panel_live": true,
+        "recovered_on_reload": true,
+        "narrow_rule_preserved": true
+      },
+      "sha256": "583d4d52bdc18260dd472a0cb92406ea635ed73626b6cdef8c36ac228a3ccfe2",
+      "suite_sha256": "73649f325ea8e6c165e1abbdb63c5887d8af02ec47836823b52cb67ab069310c",
+      "probe_sha256": "2a9e2da7671ceeb603f5c12a389ecef19a84d44f3fe4f020750f6ff5984392c5"
+    },
+    {
+      "manager": "violentmonkey",
+      "edition": "standard",
+      "environment": {
+        "chrome": "159.0.8154.113",
+        "chromedriver": "159.0.8154.112",
+        "manager_version": "2.50.0",
+        "headless": true,
+        "fresh_profile": true
+      },
+      "started_at": "2026-12-28T05:28:44+0800",
+      "finished_at": "2026-12-28T05:28:54+0800",
+      "manual": {
+        "panel_during_block": false,
+        "observed_seconds": 2,
+        "old_panel_live": true,
+        "recovered_on_reload": true,
+        "narrow_rule_preserved": true
+      },
+      "restore": {
+        "panel_during_block": false,
+        "observed_seconds": 2,
+        "old_panel_live": true,
+        "recovered_on_reload": true,
+        "narrow_rule_preserved": true
+      },
+      "sha256": "583d4d52bdc18260dd472a0cb92406ea635ed73626b6cdef8c36ac228a3ccfe2",
+      "suite_sha256": "73649f325ea8e6c165e1abbdb63c5887d8af02ec47836823b52cb67ab069310c",
+      "probe_sha256": "2a9e2da7671ceeb603f5c12a389ecef19a84d44f3fe4f020750f6ff5984392c5"
+    },
+    {
+      "manager": "scriptcat",
+      "edition": "standard",
+      "environment": {
+        "chrome": "159.0.8154.113",
+        "chromedriver": "159.0.8154.112",
+        "manager_version": "1.5.2",
+        "headless": true,
+        "fresh_profile": true
+      },
+      "started_at": "2026-12-28T05:28:57+0800",
+      "finished_at": "2026-12-28T05:29:09+0800",
+      "manual": {
+        "panel_during_block": false,
+        "observed_seconds": 2,
+        "old_panel_live": true,
+        "recovered_on_reload": true,
+        "narrow_rule_preserved": true
+      },
+      "restore": {
+        "panel_during_block": false,
+        "observed_seconds": 2,
+        "old_panel_live": true,
+        "recovered_on_reload": true,
+        "narrow_rule_preserved": true
+      },
+      "sha256": "583d4d52bdc18260dd472a0cb92406ea635ed73626b6cdef8c36ac228a3ccfe2",
+      "suite_sha256": "73649f325ea8e6c165e1abbdb63c5887d8af02ec47836823b52cb67ab069310c",
+      "probe_sha256": "2a9e2da7671ceeb603f5c12a389ecef19a84d44f3fe4f020750f6ff5984392c5"
+    },
+    {
+      "manager": "tampermonkey",
+      "edition": "noagent",
+      "environment": {
+        "firefox": "163.0a1",
+        "build_id": "20261202095609",
+        "geckodriver": "0.36.0",
+        "headless": true,
+        "manager_version": "5.5.0",
+        "fresh_profile": true
+      },
+      "started_at": "2026-12-28T05:31:02+0800",
+      "finished_at": "2026-12-28T05:31:20+0800",
+      "manual": {
+        "panel_during_block": false,
+        "observed_seconds": 2,
+        "old_panel_live": true,
+        "recovered_on_reload": true,
+        "narrow_rule_preserved": true
+      },
+      "restore": {
+        "panel_during_block": false,
+        "observed_seconds": 2,
+        "old_panel_live": true,
+        "recovered_on_reload": true,
+        "narrow_rule_preserved": true
+      },
+      "sha256": "375fcb7555ef10595510811bd3b784796664ffd6a9c75a8a79cf3103ea57ec4a",
+      "suite_sha256": "73649f325ea8e6c165e1abbdb63c5887d8af02ec47836823b52cb67ab069310c",
+      "probe_sha256": "2a9e2da7671ceeb603f5c12a389ecef19a84d44f3fe4f020750f6ff5984392c5"
+    },
+    {
+      "manager": "violentmonkey",
+      "edition": "noagent",
+      "environment": {
+        "firefox": "163.0a1",
+        "build_id": "20261202095609",
+        "geckodriver": "0.36.0",
+        "headless": true,
+        "manager_version": "2.50.0",
+        "fresh_profile": true
+      },
+      "started_at": "2026-12-28T05:31:22+0800",
+      "finished_at": "2026-12-28T05:31:39+0800",
+      "manual": {
+        "panel_during_block": false,
+        "observed_seconds": 2,
+        "old_panel_live": true,
+        "recovered_on_reload": true,
+        "narrow_rule_preserved": true
+      },
+      "restore": {
+        "panel_during_block": false,
+        "observed_seconds": 2,
+        "old_panel_live": true,
+        "recovered_on_reload": true,
+        "narrow_rule_preserved": true
+      },
+      "sha256": "375fcb7555ef10595510811bd3b784796664ffd6a9c75a8a79cf3103ea57ec4a",
+      "suite_sha256": "73649f325ea8e6c165e1abbdb63c5887d8af02ec47836823b52cb67ab069310c",
+      "probe_sha256": "2a9e2da7671ceeb603f5c12a389ecef19a84d44f3fe4f020750f6ff5984392c5"
+    },
+    {
+      "manager": "scriptcat",
+      "edition": "noagent",
+      "environment": {
+        "firefox": "163.0a1",
+        "build_id": "20261202095609",
+        "geckodriver": "0.36.0",
+        "headless": false,
+        "manager_version": "1.5.2",
+        "fresh_profile": true
+      },
+      "started_at": "2026-12-28T05:31:41+0800",
+      "finished_at": "2026-12-28T05:32:07+0800",
+      "manual": {
+        "panel_during_block": false,
+        "observed_seconds": 2,
+        "old_panel_live": true,
+        "recovered_on_reload": true,
+        "narrow_rule_preserved": true
+      },
+      "restore": {
+        "panel_during_block": false,
+        "observed_seconds": 2,
+        "old_panel_live": true,
+        "recovered_on_reload": true,
+        "narrow_rule_preserved": true
+      },
+      "sha256": "375fcb7555ef10595510811bd3b784796664ffd6a9c75a8a79cf3103ea57ec4a",
+      "suite_sha256": "73649f325ea8e6c165e1abbdb63c5887d8af02ec47836823b52cb67ab069310c",
+      "probe_sha256": "2a9e2da7671ceeb603f5c12a389ecef19a84d44f3fe4f020750f6ff5984392c5"
+    },
+    {
+      "manager": "violentmonkey",
+      "edition": "noagent",
+      "environment": {
+        "chrome": "159.0.8154.113",
+        "chromedriver": "159.0.8154.112",
+        "manager_version": "2.50.0",
+        "headless": true,
+        "fresh_profile": true
+      },
+      "started_at": "2026-12-28T05:29:23+0800",
+      "finished_at": "2026-12-28T05:29:33+0800",
+      "manual": {
+        "panel_during_block": false,
+        "observed_seconds": 2,
+        "old_panel_live": true,
+        "recovered_on_reload": true,
+        "narrow_rule_preserved": true
+      },
+      "restore": {
+        "panel_during_block": false,
+        "observed_seconds": 2,
+        "old_panel_live": true,
+        "recovered_on_reload": true,
+        "narrow_rule_preserved": true
+      },
+      "sha256": "375fcb7555ef10595510811bd3b784796664ffd6a9c75a8a79cf3103ea57ec4a",
+      "suite_sha256": "73649f325ea8e6c165e1abbdb63c5887d8af02ec47836823b52cb67ab069310c",
+      "probe_sha256": "2a9e2da7671ceeb603f5c12a389ecef19a84d44f3fe4f020750f6ff5984392c5"
+    },
+    {
+      "manager": "scriptcat",
+      "edition": "noagent",
+      "environment": {
+        "chrome": "159.0.8154.113",
+        "chromedriver": "159.0.8154.112",
+        "manager_version": "1.5.2",
+        "headless": true,
+        "fresh_profile": true
+      },
+      "started_at": "2026-12-28T05:29:35+0800",
+      "finished_at": "2026-12-28T05:29:47+0800",
+      "manual": {
+        "panel_during_block": false,
+        "observed_seconds": 2,
+        "old_panel_live": true,
+        "recovered_on_reload": true,
+        "narrow_rule_preserved": true
+      },
+      "restore": {
+        "panel_during_block": false,
+        "observed_seconds": 2,
+        "old_panel_live": true,
+        "recovered_on_reload": true,
+        "narrow_rule_preserved": true
+      },
+      "sha256": "375fcb7555ef10595510811bd3b784796664ffd6a9c75a8a79cf3103ea57ec4a",
+      "suite_sha256": "73649f325ea8e6c165e1abbdb63c5887d8af02ec47836823b52cb67ab069310c",
+      "probe_sha256": "2a9e2da7671ceeb603f5c12a389ecef19a84d44f3fe4f020750f6ff5984392c5"
+    }
+  ]
+}

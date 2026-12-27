@@ -58,7 +58,7 @@ GitHub Actions 检查构建、产物一致性、文档一致性与 Node 测试�
 - 在已安装 Selenium 的 Python 环境运行 `python -B scripts/qa-step4.py`，依次验证三款 Firefox 管理器，也可单独指定其一。`DOMARCHIA_HEADFUL=1` 对全部管理器显示浏览器窗口，`DOMARCHIA_SC_HEADFUL=1` 只对 Firefox ScriptCat 显示。三源测试使用本机 18764、18765、18766 三个端口，同一时刻只跑一套。运行前确认这些端口空闲。
 - 用 `python -B scripts/qa-step4.py --chrome` 运行系统 Chrome 和锁定的 Violentmonkey、ScriptCat MV3 包。ChromeDriver 需匹配本机 Chrome，可用 `DOMARCHIA_CHROMEDRIVER` 指定路径。脚本从官方 GitHub Release 下载并核对 ZIP，使用全新配置，在扩展管理页启用开发者模式和「允许运行用户脚本」并回读 API。不会启动日常配置。无网时把同一份 ZIP 放在验收输出的 `chrome/` 下，分别命名为 `violentmonkey-chrome.zip` 和 `scriptcat-chrome.zip`。
 - 资产与运行结果分离。四次验收共用一个 `DOMARCHIA_QA_OUTPUT`，指向本轮专用草稿目录。默认目录为 `tmp/qa-step4/`。标准版使用该目录及其 `chrome/` 子目录，无代理版使用其 `noagent/` 和 `noagent/chrome/` 子目录。离线运行 Chrome 时，两处 `chrome/` 都要准备固定版本的 ZIP。启用 `DOMARCHIA_QA_SCREENSHOT=1` 可保存本地测试页截图。不要提交原始目录、日志、浏览器配置或扩展程序包。
-- 迁移验收会安装两个脚本、覆盖测试配置并读写 JSON 文件。整套程序会为每次运行创建新配置，忽略旧的 `DOMARCHIA_PROFILE_DIR`。复制命令会把本地夹具的测试文字和 HTML 写入系统剪贴板。
+- 迁移验收会在全新浏览器配置中安装两个脚本、覆盖测试配置并读写 JSON 文件。忽略旧的 `DOMARCHIA_PROFILE_DIR`。复制命令会把夹具的文字和 HTML 写入系统剪贴板。Firefox 的 ScriptCat 安装确认页可能立即关闭。必要时根据本次确认页的来源重新打开管理页核对存储，再查权限和实际行为。只按完整的安装或更新动作文字点击，避免把关闭按钮的提示当成更新。
 - 先执行上述两条命令，再分别加 `--no-agent` 运行无代理版。四条命令分别追加 `--summary` 可检查对应的完整性。验收脚本的离线回归用 `python -B tests/qa_tools_test.py`。源码、两份产物和验收脚本都提交后，执行以下两条命令导出脱敏记录。
 
 ```powershell
@@ -75,7 +75,7 @@ python -B scripts/qa-step4.py --no-agent --evidence
 1. **媒体范围已在 v0.3.0 实现**。见 [ADR 0007](../ADR/0007-iframe-media-control.md) 与 [ADR 0008](../ADR/0008-media-scope.md)。过滤限制控制台投递，子页不读取 GM。五组实测里，顶层测试页直接询问时连禁脚本沙箱里的代理也会回应。三源夹具同时证实顶层可以直接联系更深的子窗口，但读不到嵌入元素，不能沿用现有来源与沙箱判定。
 2. 系统 Chrome 159 的 Violentmonkey 2.50.0、ScriptCat 1.5.2 已用官方 MV3 解压包验证。Chrome 的 Tampermonkey、商店安装流程、其他 Chromium 浏览器和 Safari 未实测。
 3. **`qa-step4.py` 未接入 CI**：它需要真实浏览器与扩展，跑在维护者本机。
-4. 黑名单是启动级，命中后页面内没有临时放行入口。
+4. 黑名单命中后页面内没有临时放行入口。v0.5.0 在手工保存和整份恢复前核对全站屏蔽并单独要求确认。主动确认且关闭所有已有面板后，仍可能无法从网页撤销。见 [ADR 0010](../ADR/0010-restore-preview.md)。
 5. **无代理版**。见 [ADR 0009](../ADR/0009-no-agent-edition.md)。[子页执行对照实验](../artifacts/20261228-noframes/README.md)在 60 个子页样本中观察到对照脚本全部执行，带 `@noframes` 的脚本均未执行。正式无代理版另设运行时顶层保护，并从构建中排除代理与跨源投递模块。标准版保留原安装地址、权限和跨源媒体能力。
 
 ## 6. 边界升降级条件
@@ -113,4 +113,4 @@ python -B scripts/qa-step4.py --no-agent --evidence
 
 1. `README.md`（用户视角：安装、排障、限制）
 2. `ADR/`（为什么这样设计，被否的方案是什么）
-3. [v0.4.0 验收记录](../artifacts/20261228-v04/验收记录.md)（两版实测范围、对照和复现）
+3. [v0.5.0 验收记录](../artifacts/20261228-v05/验收记录.md)（两版实测、原地升级、备份迁移与复现）

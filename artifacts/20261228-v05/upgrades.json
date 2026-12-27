@@ -1,0 +1,404 @@
+{
+  "source_commit": "1aa5c2e84bfa0e51db65ac53180eaa6893008d90",
+  "old_version": "0.4.0",
+  "new_version": "0.5.0",
+  "method": "manual-local-update",
+  "results": [
+    {
+      "manager": "tampermonkey",
+      "edition": "standard",
+      "environment": {
+        "firefox": "163.0a1",
+        "build_id": "20261202095609",
+        "geckodriver": "0.36.0",
+        "headless": true,
+        "manager_version": "5.5.0",
+        "fresh_profile": true
+      },
+      "started_at": "2026-12-28T05:17:29+0800",
+      "finished_at": "2026-12-28T05:17:50+0800",
+      "attempts": [
+        1,
+        1
+      ],
+      "from_sha256": "0012eff342ca3577e55291cbfb97680d592f4adf787978f0ecf7980d563a7d9a",
+      "to_sha256": "583d4d52bdc18260dd472a0cb92406ea635ed73626b6cdef8c36ac228a3ccfe2",
+      "suite_sha256": "73649f325ea8e6c165e1abbdb63c5887d8af02ec47836823b52cb67ab069310c",
+      "probe_sha256": "d1ab9984ac98a886ea496da20d9268bb406e484bbe9165ada99175987fae69ac",
+      "before": [
+        1.25,
+        1,
+        1,
+        1,
+        1
+      ],
+      "after": [
+        1.25,
+        1,
+        1,
+        1,
+        1
+      ],
+      "one_panel": true,
+      "same_config": true,
+      "preview_no_change": true,
+      "script_not_run": true
+    },
+    {
+      "manager": "violentmonkey",
+      "edition": "standard",
+      "environment": {
+        "firefox": "163.0a1",
+        "build_id": "20261202095609",
+        "geckodriver": "0.36.0",
+        "headless": true,
+        "manager_version": "2.50.0",
+        "fresh_profile": true
+      },
+      "started_at": "2026-12-28T05:17:07+0800",
+      "finished_at": "2026-12-28T05:17:27+0800",
+      "attempts": [
+        1,
+        1
+      ],
+      "from_sha256": "0012eff342ca3577e55291cbfb97680d592f4adf787978f0ecf7980d563a7d9a",
+      "to_sha256": "583d4d52bdc18260dd472a0cb92406ea635ed73626b6cdef8c36ac228a3ccfe2",
+      "suite_sha256": "73649f325ea8e6c165e1abbdb63c5887d8af02ec47836823b52cb67ab069310c",
+      "probe_sha256": "d1ab9984ac98a886ea496da20d9268bb406e484bbe9165ada99175987fae69ac",
+      "before": [
+        1.25,
+        1,
+        1,
+        1,
+        1
+      ],
+      "after": [
+        1.25,
+        1,
+        1,
+        1,
+        1
+      ],
+      "one_panel": true,
+      "same_config": true,
+      "preview_no_change": true,
+      "script_not_run": true
+    },
+    {
+      "manager": "scriptcat",
+      "edition": "standard",
+      "environment": {
+        "firefox": "163.0a1",
+        "build_id": "20261202095609",
+        "geckodriver": "0.36.0",
+        "headless": false,
+        "manager_version": "1.5.2",
+        "fresh_profile": true
+      },
+      "started_at": "2026-12-28T05:15:07+0800",
+      "finished_at": "2026-12-28T05:15:34+0800",
+      "attempts": [
+        1,
+        1
+      ],
+      "from_sha256": "0012eff342ca3577e55291cbfb97680d592f4adf787978f0ecf7980d563a7d9a",
+      "to_sha256": "583d4d52bdc18260dd472a0cb92406ea635ed73626b6cdef8c36ac228a3ccfe2",
+      "suite_sha256": "73649f325ea8e6c165e1abbdb63c5887d8af02ec47836823b52cb67ab069310c",
+      "probe_sha256": "d1ab9984ac98a886ea496da20d9268bb406e484bbe9165ada99175987fae69ac",
+      "before": [
+        1.25,
+        1,
+        1,
+        1,
+        1
+      ],
+      "after": [
+        1.25,
+        1,
+        1,
+        1,
+        1
+      ],
+      "one_panel": true,
+      "same_config": true,
+      "preview_no_change": true,
+      "script_not_run": true
+    },
+    {
+      "manager": "violentmonkey",
+      "edition": "standard",
+      "environment": {
+        "chrome": "159.0.8154.113",
+        "chromedriver": "159.0.8154.112",
+        "manager_version": "2.50.0",
+        "headless": true,
+        "fresh_profile": true
+      },
+      "started_at": "2026-12-28T05:16:12+0800",
+      "finished_at": "2026-12-28T05:16:21+0800",
+      "attempts": [
+        1,
+        1
+      ],
+      "from_sha256": "0012eff342ca3577e55291cbfb97680d592f4adf787978f0ecf7980d563a7d9a",
+      "to_sha256": "583d4d52bdc18260dd472a0cb92406ea635ed73626b6cdef8c36ac228a3ccfe2",
+      "suite_sha256": "73649f325ea8e6c165e1abbdb63c5887d8af02ec47836823b52cb67ab069310c",
+      "probe_sha256": "d1ab9984ac98a886ea496da20d9268bb406e484bbe9165ada99175987fae69ac",
+      "before": [
+        1.25,
+        1,
+        1,
+        1,
+        1
+      ],
+      "after": [
+        1.25,
+        1,
+        1,
+        1,
+        1
+      ],
+      "one_panel": true,
+      "same_config": true,
+      "preview_no_change": true,
+      "script_not_run": true
+    },
+    {
+      "manager": "scriptcat",
+      "edition": "standard",
+      "environment": {
+        "chrome": "159.0.8154.113",
+        "chromedriver": "159.0.8154.112",
+        "manager_version": "1.5.2",
+        "headless": true,
+        "fresh_profile": true
+      },
+      "started_at": "2026-12-28T05:16:24+0800",
+      "finished_at": "2026-12-28T05:16:35+0800",
+      "attempts": [
+        1,
+        1
+      ],
+      "from_sha256": "0012eff342ca3577e55291cbfb97680d592f4adf787978f0ecf7980d563a7d9a",
+      "to_sha256": "583d4d52bdc18260dd472a0cb92406ea635ed73626b6cdef8c36ac228a3ccfe2",
+      "suite_sha256": "73649f325ea8e6c165e1abbdb63c5887d8af02ec47836823b52cb67ab069310c",
+      "probe_sha256": "d1ab9984ac98a886ea496da20d9268bb406e484bbe9165ada99175987fae69ac",
+      "before": [
+        1.25,
+        1,
+        1,
+        1,
+        1
+      ],
+      "after": [
+        1.25,
+        1,
+        1,
+        1,
+        1
+      ],
+      "one_panel": true,
+      "same_config": true,
+      "preview_no_change": true,
+      "script_not_run": true
+    },
+    {
+      "manager": "tampermonkey",
+      "edition": "noagent",
+      "environment": {
+        "firefox": "163.0a1",
+        "build_id": "20261202095609",
+        "geckodriver": "0.36.0",
+        "headless": true,
+        "manager_version": "5.5.0",
+        "fresh_profile": true
+      },
+      "started_at": "2026-12-28T05:18:18+0800",
+      "finished_at": "2026-12-28T05:18:38+0800",
+      "attempts": [
+        1,
+        1
+      ],
+      "from_sha256": "0c796bfad80330d08ac16ab60075fd6b74dc3e2b38b6834f3868db46423f3224",
+      "to_sha256": "375fcb7555ef10595510811bd3b784796664ffd6a9c75a8a79cf3103ea57ec4a",
+      "suite_sha256": "73649f325ea8e6c165e1abbdb63c5887d8af02ec47836823b52cb67ab069310c",
+      "probe_sha256": "d1ab9984ac98a886ea496da20d9268bb406e484bbe9165ada99175987fae69ac",
+      "before": [
+        1.25,
+        1,
+        1,
+        1,
+        1
+      ],
+      "after": [
+        1.25,
+        1,
+        1,
+        1,
+        1
+      ],
+      "one_panel": true,
+      "same_config": true,
+      "preview_no_change": true,
+      "script_not_run": true
+    },
+    {
+      "manager": "violentmonkey",
+      "edition": "noagent",
+      "environment": {
+        "firefox": "163.0a1",
+        "build_id": "20261202095609",
+        "geckodriver": "0.36.0",
+        "headless": true,
+        "manager_version": "2.50.0",
+        "fresh_profile": true
+      },
+      "started_at": "2026-12-28T05:17:55+0800",
+      "finished_at": "2026-12-28T05:18:15+0800",
+      "attempts": [
+        1,
+        1
+      ],
+      "from_sha256": "0c796bfad80330d08ac16ab60075fd6b74dc3e2b38b6834f3868db46423f3224",
+      "to_sha256": "375fcb7555ef10595510811bd3b784796664ffd6a9c75a8a79cf3103ea57ec4a",
+      "suite_sha256": "73649f325ea8e6c165e1abbdb63c5887d8af02ec47836823b52cb67ab069310c",
+      "probe_sha256": "d1ab9984ac98a886ea496da20d9268bb406e484bbe9165ada99175987fae69ac",
+      "before": [
+        1.25,
+        1,
+        1,
+        1,
+        1
+      ],
+      "after": [
+        1.25,
+        1,
+        1,
+        1,
+        1
+      ],
+      "one_panel": true,
+      "same_config": true,
+      "preview_no_change": true,
+      "script_not_run": true
+    },
+    {
+      "manager": "scriptcat",
+      "edition": "noagent",
+      "environment": {
+        "firefox": "163.0a1",
+        "build_id": "20261202095609",
+        "geckodriver": "0.36.0",
+        "headless": false,
+        "manager_version": "1.5.2",
+        "fresh_profile": true
+      },
+      "started_at": "2026-12-28T05:15:37+0800",
+      "finished_at": "2026-12-28T05:16:00+0800",
+      "attempts": [
+        1,
+        1
+      ],
+      "from_sha256": "0c796bfad80330d08ac16ab60075fd6b74dc3e2b38b6834f3868db46423f3224",
+      "to_sha256": "375fcb7555ef10595510811bd3b784796664ffd6a9c75a8a79cf3103ea57ec4a",
+      "suite_sha256": "73649f325ea8e6c165e1abbdb63c5887d8af02ec47836823b52cb67ab069310c",
+      "probe_sha256": "d1ab9984ac98a886ea496da20d9268bb406e484bbe9165ada99175987fae69ac",
+      "before": [
+        1.25,
+        1,
+        1,
+        1,
+        1
+      ],
+      "after": [
+        1.25,
+        1,
+        1,
+        1,
+        1
+      ],
+      "one_panel": true,
+      "same_config": true,
+      "preview_no_change": true,
+      "script_not_run": true
+    },
+    {
+      "manager": "violentmonkey",
+      "edition": "noagent",
+      "environment": {
+        "chrome": "159.0.8154.113",
+        "chromedriver": "159.0.8154.112",
+        "manager_version": "2.50.0",
+        "headless": true,
+        "fresh_profile": true
+      },
+      "started_at": "2026-12-28T05:16:40+0800",
+      "finished_at": "2026-12-28T05:16:49+0800",
+      "attempts": [
+        1,
+        1
+      ],
+      "from_sha256": "0c796bfad80330d08ac16ab60075fd6b74dc3e2b38b6834f3868db46423f3224",
+      "to_sha256": "375fcb7555ef10595510811bd3b784796664ffd6a9c75a8a79cf3103ea57ec4a",
+      "suite_sha256": "73649f325ea8e6c165e1abbdb63c5887d8af02ec47836823b52cb67ab069310c",
+      "probe_sha256": "d1ab9984ac98a886ea496da20d9268bb406e484bbe9165ada99175987fae69ac",
+      "before": [
+        1.25,
+        1,
+        1,
+        1,
+        1
+      ],
+      "after": [
+        1.25,
+        1,
+        1,
+        1,
+        1
+      ],
+      "one_panel": true,
+      "same_config": true,
+      "preview_no_change": true,
+      "script_not_run": true
+    },
+    {
+      "manager": "scriptcat",
+      "edition": "noagent",
+      "environment": {
+        "chrome": "159.0.8154.113",
+        "chromedriver": "159.0.8154.112",
+        "manager_version": "1.5.2",
+        "headless": true,
+        "fresh_profile": true
+      },
+      "started_at": "2026-12-28T05:16:51+0800",
+      "finished_at": "2026-12-28T05:17:03+0800",
+      "attempts": [
+        1,
+        1
+      ],
+      "from_sha256": "0c796bfad80330d08ac16ab60075fd6b74dc3e2b38b6834f3868db46423f3224",
+      "to_sha256": "375fcb7555ef10595510811bd3b784796664ffd6a9c75a8a79cf3103ea57ec4a",
+      "suite_sha256": "73649f325ea8e6c165e1abbdb63c5887d8af02ec47836823b52cb67ab069310c",
+      "probe_sha256": "d1ab9984ac98a886ea496da20d9268bb406e484bbe9165ada99175987fae69ac",
+      "before": [
+        1.25,
+        1,
+        1,
+        1,
+        1
+      ],
+      "after": [
+        1.25,
+        1,
+        1,
+        1,
+        1
+      ],
+      "one_panel": true,
+      "same_config": true,
+      "preview_no_change": true,
+      "script_not_run": true
+    }
+  ]
+}

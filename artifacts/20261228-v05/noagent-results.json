@@ -1,0 +1,1560 @@
+{
+  "version": "0.5.0",
+  "edition": "noagent",
+  "distribution": "dist/domarchia-noagent.user.js",
+  "bytes": 62189,
+  "sha256": "375fcb7555ef10595510811bd3b784796664ffd6a9c75a8a79cf3103ea57ec4a",
+  "peer_sha256": "583d4d52bdc18260dd472a0cb92406ea635ed73626b6cdef8c36ac228a3ccfe2",
+  "source_commit": "1aa5c2e84bfa0e51db65ac53180eaa6893008d90",
+  "suite_sha256": "73649f325ea8e6c165e1abbdb63c5887d8af02ec47836823b52cb67ab069310c",
+  "results": [
+    {
+      "manager": "tampermonkey",
+      "sha256": "375fcb7555ef10595510811bd3b784796664ffd6a9c75a8a79cf3103ea57ec4a",
+      "started_at": "2026-12-28T05:27:43+0800",
+      "finished_at": "2026-12-28T05:28:36+0800",
+      "status": "passed",
+      "failed_stage": null,
+      "world": "no-agent",
+      "passed": [
+        "installed-top",
+        "iframe",
+        "edition",
+        "picker",
+        "复制文本",
+        "复制 HTML",
+        "danger-confirm",
+        "sandbox",
+        "page",
+        "passive-blacklist",
+        "storage-blacklist",
+        "fullscreen",
+        "media-no-ui",
+        "media-list",
+        "same-rate",
+        "nested-rate",
+        "target-selection",
+        "stale",
+        "zero-packets",
+        "page-request",
+        "local-navigation",
+        "sandbox-controls",
+        "navigating",
+        "playing-rate",
+        "scope-inherited",
+        "scope-top",
+        "scope-restore",
+        "restore-invalid",
+        "restore-unchanged",
+        "restore-global",
+        "restore-cancel",
+        "restore-conflict",
+        "restore-diff",
+        "backup-migration",
+        "dual-install"
+      ],
+      "environment": {
+        "manager_version": "5.5.0",
+        "headless": true,
+        "fresh_profile": true,
+        "firefox": "163.0a1",
+        "build_id": "20261202095609",
+        "geckodriver": "0.36.0"
+      },
+      "installation": "installed-behavior-probe",
+      "install_retry": false,
+      "permissions": null,
+      "permission_via": null,
+      "observations": {
+        "blacklist": {
+          "received": [
+            [
+              "media:list",
+              "media:rate"
+            ]
+          ],
+          "replies": [],
+          "before": [
+            1,
+            1
+          ],
+          "after": [
+            1,
+            1
+          ]
+        },
+        "list": {
+          "kinds": [
+            "video",
+            "video",
+            "audio"
+          ],
+          "groups": [
+            "0",
+            "1",
+            "2"
+          ],
+          "paths": [
+            {
+              "frame": "3",
+              "path": "none",
+              "state": "inaccessible",
+              "count": null
+            }
+          ]
+        },
+        "all": {
+          "rates": [
+            2,
+            2,
+            2,
+            1,
+            1
+          ],
+          "paths": [
+            {
+              "frame": "3",
+              "path": "none",
+              "state": "inaccessible",
+              "count": null
+            }
+          ]
+        },
+        "selected": [
+          2,
+          2,
+          1.5,
+          1,
+          1
+        ],
+        "stale": {
+          "rates": [
+            2,
+            2,
+            1,
+            1,
+            1
+          ],
+          "message": "已调整 0 个媒体元素；1 个目标已失效，请刷新媒体列表；跳过 1 个 iframe"
+        },
+        "sandbox": {
+          "no_scripts": {
+            "frame": "1",
+            "path": "none",
+            "state": "unsupported",
+            "count": null
+          },
+          "opaque_allow_scripts": {
+            "frame": "2",
+            "path": "none",
+            "state": "inaccessible",
+            "count": null
+          },
+          "no_match": {
+            "frame": "3",
+            "path": "none",
+            "state": "inaccessible",
+            "count": null
+          },
+          "page_list_probe": "no-agent"
+        },
+        "navigating": {
+          "paths": [
+            {
+              "frame": "1",
+              "path": "none",
+              "state": "navigating",
+              "count": null
+            }
+          ],
+          "message": "已调整 0 个媒体元素；跳过 1 个 iframe"
+        },
+        "playing": {
+          "advanced": 2.3916,
+          "elapsed": 1.201,
+          "paused": false,
+          "rate": 2,
+          "steady": {
+            "advanced": 16.02303,
+            "elapsed": 8.001,
+            "paused": false,
+            "rate": 2
+          }
+        },
+        "inherited": {
+          "rates": [
+            2,
+            1,
+            1,
+            1,
+            1
+          ],
+          "paths": [
+            {
+              "frame": "1",
+              "path": "none",
+              "state": "excluded",
+              "count": null
+            },
+            {
+              "frame": "2",
+              "path": "none",
+              "state": "inaccessible",
+              "count": null
+            }
+          ]
+        },
+        "new_origin": {
+          "received": [
+            [],
+            1
+          ],
+          "paths": [
+            {
+              "frame": "1",
+              "path": "none",
+              "state": "inaccessible",
+              "count": null
+            },
+            {
+              "frame": "3",
+              "path": "none",
+              "state": "inaccessible",
+              "count": null
+            }
+          ],
+          "message": "已调整 0 个媒体元素；1 个目标已失效，请刷新媒体列表；跳过 2 个 iframe"
+        },
+        "top_only": {
+          "rates": [
+            2,
+            1,
+            1,
+            1,
+            1
+          ],
+          "paths": [],
+          "packets": [
+            [],
+            [],
+            []
+          ]
+        },
+        "restored": [
+          2,
+          2,
+          2,
+          1,
+          1
+        ],
+        "edition": "无代理版",
+        "migration": {
+          "file": "domarchia-noagent-backup.json",
+          "sha256": "e5a582d6e66cddf6090a73b0908defb6be0d413e14cfb87909b83115948e8cef",
+          "receiver": "standard",
+          "separate_storage": true,
+          "rates": [
+            1.25,
+            1,
+            1,
+            1,
+            1
+          ],
+          "script_cancelled": true
+        },
+        "dual": {
+          "hosts": 1,
+          "warning": true,
+          "commands_hidden": true
+        },
+        "preview": {
+          "invalid_rejected": true,
+          "no_op": true,
+          "blocked_warning": true,
+          "safe_focus": true,
+          "global_guard": true,
+          "untrusted_rejected": true,
+          "saved_original": true,
+          "escape": true,
+          "cancel": true,
+          "other_tab_preserved": true,
+          "fields_and_warnings": true
+        },
+        "packets": [
+          [],
+          [],
+          []
+        ],
+        "requests": {
+          "received": [
+            [
+              "media:list",
+              "media:rate"
+            ],
+            [
+              "media:list",
+              "media:rate"
+            ],
+            [
+              "media:list",
+              "media:rate"
+            ]
+          ],
+          "replies": [],
+          "before": [
+            2,
+            2,
+            1,
+            1,
+            1
+          ],
+          "after": [
+            2,
+            2,
+            1,
+            1,
+            1
+          ]
+        }
+      }
+    },
+    {
+      "manager": "violentmonkey",
+      "sha256": "375fcb7555ef10595510811bd3b784796664ffd6a9c75a8a79cf3103ea57ec4a",
+      "started_at": "2026-12-28T05:26:58+0800",
+      "finished_at": "2026-12-28T05:27:42+0800",
+      "status": "passed",
+      "failed_stage": null,
+      "world": "no-agent",
+      "passed": [
+        "installed-top",
+        "iframe",
+        "edition",
+        "picker",
+        "复制文本",
+        "复制 HTML",
+        "danger-confirm",
+        "sandbox",
+        "page",
+        "passive-blacklist",
+        "storage-blacklist",
+        "fullscreen",
+        "media-no-ui",
+        "media-list",
+        "same-rate",
+        "nested-rate",
+        "target-selection",
+        "stale",
+        "zero-packets",
+        "page-request",
+        "local-navigation",
+        "sandbox-controls",
+        "navigating",
+        "playing-rate",
+        "scope-inherited",
+        "scope-top",
+        "scope-restore",
+        "restore-invalid",
+        "restore-unchanged",
+        "restore-global",
+        "restore-cancel",
+        "restore-conflict",
+        "restore-diff",
+        "backup-migration",
+        "dual-install"
+      ],
+      "environment": {
+        "manager_version": "2.50.0",
+        "headless": true,
+        "fresh_profile": true,
+        "firefox": "163.0a1",
+        "build_id": "20261202095609",
+        "geckodriver": "0.36.0"
+      },
+      "installation": "stored",
+      "install_retry": false,
+      "permissions": null,
+      "permission_via": null,
+      "observations": {
+        "blacklist": {
+          "received": [
+            [
+              "media:list",
+              "media:rate"
+            ]
+          ],
+          "replies": [],
+          "before": [
+            1,
+            1
+          ],
+          "after": [
+            1,
+            1
+          ]
+        },
+        "list": {
+          "kinds": [
+            "video",
+            "video",
+            "audio"
+          ],
+          "groups": [
+            "0",
+            "1",
+            "2"
+          ],
+          "paths": [
+            {
+              "frame": "3",
+              "path": "none",
+              "state": "inaccessible",
+              "count": null
+            }
+          ]
+        },
+        "all": {
+          "rates": [
+            2,
+            2,
+            2,
+            1,
+            1
+          ],
+          "paths": [
+            {
+              "frame": "3",
+              "path": "none",
+              "state": "inaccessible",
+              "count": null
+            }
+          ]
+        },
+        "selected": [
+          2,
+          2,
+          1.5,
+          1,
+          1
+        ],
+        "stale": {
+          "rates": [
+            2,
+            2,
+            1,
+            1,
+            1
+          ],
+          "message": "已调整 0 个媒体元素；1 个目标已失效，请刷新媒体列表；跳过 1 个 iframe"
+        },
+        "sandbox": {
+          "no_scripts": {
+            "frame": "1",
+            "path": "none",
+            "state": "unsupported",
+            "count": null
+          },
+          "opaque_allow_scripts": {
+            "frame": "2",
+            "path": "none",
+            "state": "inaccessible",
+            "count": null
+          },
+          "no_match": {
+            "frame": "3",
+            "path": "none",
+            "state": "inaccessible",
+            "count": null
+          },
+          "page_list_probe": "no-agent"
+        },
+        "navigating": {
+          "paths": [
+            {
+              "frame": "1",
+              "path": "none",
+              "state": "navigating",
+              "count": null
+            }
+          ],
+          "message": "已调整 0 个媒体元素；跳过 1 个 iframe"
+        },
+        "playing": {
+          "advanced": 2.398034,
+          "elapsed": 1.201,
+          "paused": false,
+          "rate": 2,
+          "steady": {
+            "advanced": 16.001985,
+            "elapsed": 8.001,
+            "paused": false,
+            "rate": 2
+          }
+        },
+        "inherited": {
+          "rates": [
+            2,
+            1,
+            1,
+            1,
+            1
+          ],
+          "paths": [
+            {
+              "frame": "1",
+              "path": "none",
+              "state": "excluded",
+              "count": null
+            },
+            {
+              "frame": "2",
+              "path": "none",
+              "state": "inaccessible",
+              "count": null
+            }
+          ]
+        },
+        "new_origin": {
+          "received": [
+            [],
+            1
+          ],
+          "paths": [
+            {
+              "frame": "1",
+              "path": "none",
+              "state": "inaccessible",
+              "count": null
+            },
+            {
+              "frame": "3",
+              "path": "none",
+              "state": "inaccessible",
+              "count": null
+            }
+          ],
+          "message": "已调整 0 个媒体元素；1 个目标已失效，请刷新媒体列表；跳过 2 个 iframe"
+        },
+        "top_only": {
+          "rates": [
+            2,
+            1,
+            1,
+            1,
+            1
+          ],
+          "paths": [],
+          "packets": [
+            [],
+            [],
+            []
+          ]
+        },
+        "restored": [
+          2,
+          2,
+          2,
+          1,
+          1
+        ],
+        "edition": "无代理版",
+        "migration": {
+          "file": "domarchia-noagent-backup.json",
+          "sha256": "e5a582d6e66cddf6090a73b0908defb6be0d413e14cfb87909b83115948e8cef",
+          "receiver": "standard",
+          "separate_storage": true,
+          "rates": [
+            1.25,
+            1,
+            1,
+            1,
+            1
+          ],
+          "script_cancelled": true
+        },
+        "dual": {
+          "hosts": 1,
+          "warning": true,
+          "commands_hidden": true
+        },
+        "preview": {
+          "invalid_rejected": true,
+          "no_op": true,
+          "blocked_warning": true,
+          "safe_focus": true,
+          "global_guard": true,
+          "untrusted_rejected": true,
+          "saved_original": true,
+          "escape": true,
+          "cancel": true,
+          "other_tab_preserved": true,
+          "fields_and_warnings": true
+        },
+        "packets": [
+          [],
+          [],
+          []
+        ],
+        "requests": {
+          "received": [
+            [
+              "media:list",
+              "media:rate"
+            ],
+            [
+              "media:list",
+              "media:rate"
+            ],
+            [
+              "media:list",
+              "media:rate"
+            ]
+          ],
+          "replies": [],
+          "before": [
+            2,
+            2,
+            1,
+            1,
+            1
+          ],
+          "after": [
+            2,
+            2,
+            1,
+            1,
+            1
+          ]
+        }
+      }
+    },
+    {
+      "manager": "scriptcat",
+      "sha256": "375fcb7555ef10595510811bd3b784796664ffd6a9c75a8a79cf3103ea57ec4a",
+      "started_at": "2026-12-28T05:26:05+0800",
+      "finished_at": "2026-12-28T05:26:56+0800",
+      "status": "passed",
+      "failed_stage": null,
+      "world": "no-agent",
+      "passed": [
+        "installed-top",
+        "iframe",
+        "edition",
+        "picker",
+        "复制文本",
+        "复制 HTML",
+        "danger-confirm",
+        "sandbox",
+        "page",
+        "passive-blacklist",
+        "storage-blacklist",
+        "fullscreen",
+        "media-no-ui",
+        "media-list",
+        "same-rate",
+        "nested-rate",
+        "target-selection",
+        "stale",
+        "zero-packets",
+        "page-request",
+        "local-navigation",
+        "sandbox-controls",
+        "navigating",
+        "playing-rate",
+        "scope-inherited",
+        "scope-top",
+        "scope-restore",
+        "restore-invalid",
+        "restore-unchanged",
+        "restore-global",
+        "restore-cancel",
+        "restore-conflict",
+        "restore-diff",
+        "backup-migration",
+        "dual-install"
+      ],
+      "environment": {
+        "manager_version": "1.5.2",
+        "headless": false,
+        "fresh_profile": true,
+        "firefox": "163.0a1",
+        "build_id": "20261202095609",
+        "geckodriver": "0.36.0"
+      },
+      "installation": "stored",
+      "install_retry": false,
+      "permissions": "granted",
+      "permission_via": "about:addons",
+      "observations": {
+        "blacklist": {
+          "received": [
+            [
+              "media:list",
+              "media:rate"
+            ]
+          ],
+          "replies": [],
+          "before": [
+            1,
+            1
+          ],
+          "after": [
+            1,
+            1
+          ]
+        },
+        "list": {
+          "kinds": [
+            "video",
+            "video",
+            "audio"
+          ],
+          "groups": [
+            "0",
+            "1",
+            "2"
+          ],
+          "paths": [
+            {
+              "frame": "3",
+              "path": "none",
+              "state": "inaccessible",
+              "count": null
+            }
+          ]
+        },
+        "all": {
+          "rates": [
+            2,
+            2,
+            2,
+            1,
+            1
+          ],
+          "paths": [
+            {
+              "frame": "3",
+              "path": "none",
+              "state": "inaccessible",
+              "count": null
+            }
+          ]
+        },
+        "selected": [
+          2,
+          2,
+          1.5,
+          1,
+          1
+        ],
+        "stale": {
+          "rates": [
+            2,
+            2,
+            1,
+            1,
+            1
+          ],
+          "message": "已调整 0 个媒体元素；1 个目标已失效，请刷新媒体列表；跳过 1 个 iframe"
+        },
+        "sandbox": {
+          "no_scripts": {
+            "frame": "1",
+            "path": "none",
+            "state": "unsupported",
+            "count": null
+          },
+          "opaque_allow_scripts": {
+            "frame": "2",
+            "path": "none",
+            "state": "inaccessible",
+            "count": null
+          },
+          "no_match": {
+            "frame": "3",
+            "path": "none",
+            "state": "inaccessible",
+            "count": null
+          },
+          "page_list_probe": "no-agent"
+        },
+        "navigating": {
+          "paths": [
+            {
+              "frame": "1",
+              "path": "none",
+              "state": "navigating",
+              "count": null
+            }
+          ],
+          "message": "已调整 0 个媒体元素；跳过 1 个 iframe"
+        },
+        "playing": {
+          "advanced": 2.381614,
+          "elapsed": 1.2,
+          "paused": false,
+          "rate": 2,
+          "steady": {
+            "advanced": 16.008672999999998,
+            "elapsed": 8.001,
+            "paused": false,
+            "rate": 2
+          }
+        },
+        "inherited": {
+          "rates": [
+            2,
+            1,
+            1,
+            1,
+            1
+          ],
+          "paths": [
+            {
+              "frame": "1",
+              "path": "none",
+              "state": "excluded",
+              "count": null
+            },
+            {
+              "frame": "2",
+              "path": "none",
+              "state": "inaccessible",
+              "count": null
+            }
+          ]
+        },
+        "new_origin": {
+          "received": [
+            [],
+            1
+          ],
+          "paths": [
+            {
+              "frame": "1",
+              "path": "none",
+              "state": "inaccessible",
+              "count": null
+            },
+            {
+              "frame": "3",
+              "path": "none",
+              "state": "inaccessible",
+              "count": null
+            }
+          ],
+          "message": "已调整 0 个媒体元素；1 个目标已失效，请刷新媒体列表；跳过 2 个 iframe"
+        },
+        "top_only": {
+          "rates": [
+            2,
+            1,
+            1,
+            1,
+            1
+          ],
+          "paths": [],
+          "packets": [
+            [],
+            [],
+            []
+          ]
+        },
+        "restored": [
+          2,
+          2,
+          2,
+          1,
+          1
+        ],
+        "edition": "无代理版",
+        "migration": {
+          "file": "domarchia-noagent-backup.json",
+          "sha256": "e5a582d6e66cddf6090a73b0908defb6be0d413e14cfb87909b83115948e8cef",
+          "receiver": "standard",
+          "separate_storage": true,
+          "rates": [
+            1.25,
+            1,
+            1,
+            1,
+            1
+          ],
+          "script_cancelled": true
+        },
+        "dual": {
+          "hosts": 1,
+          "warning": true,
+          "commands_hidden": true
+        },
+        "preview": {
+          "invalid_rejected": true,
+          "no_op": true,
+          "blocked_warning": true,
+          "safe_focus": true,
+          "global_guard": true,
+          "untrusted_rejected": true,
+          "saved_original": true,
+          "escape": true,
+          "cancel": true,
+          "other_tab_preserved": true,
+          "fields_and_warnings": true
+        },
+        "packets": [
+          [],
+          [],
+          []
+        ],
+        "requests": {
+          "received": [
+            [
+              "media:list",
+              "media:rate"
+            ],
+            [
+              "media:list",
+              "media:rate"
+            ],
+            [
+              "media:list",
+              "media:rate"
+            ]
+          ],
+          "replies": [],
+          "before": [
+            2,
+            2,
+            1,
+            1,
+            1
+          ],
+          "after": [
+            2,
+            2,
+            1,
+            1,
+            1
+          ]
+        }
+      }
+    },
+    {
+      "manager": "violentmonkey",
+      "sha256": "375fcb7555ef10595510811bd3b784796664ffd6a9c75a8a79cf3103ea57ec4a",
+      "started_at": "2026-12-28T05:21:32+0800",
+      "finished_at": "2026-12-28T05:22:10+0800",
+      "status": "passed",
+      "failed_stage": null,
+      "world": "no-agent",
+      "passed": [
+        "installed-top",
+        "iframe",
+        "edition",
+        "picker",
+        "复制文本",
+        "复制 HTML",
+        "danger-confirm",
+        "sandbox",
+        "page",
+        "passive-blacklist",
+        "storage-blacklist",
+        "fullscreen",
+        "media-no-ui",
+        "media-list",
+        "same-rate",
+        "nested-rate",
+        "target-selection",
+        "stale",
+        "zero-packets",
+        "page-request",
+        "local-navigation",
+        "sandbox-controls",
+        "navigating",
+        "playing-rate",
+        "scope-inherited",
+        "scope-top",
+        "scope-restore",
+        "restore-invalid",
+        "restore-unchanged",
+        "restore-global",
+        "restore-cancel",
+        "restore-conflict",
+        "restore-diff",
+        "backup-migration",
+        "dual-install"
+      ],
+      "environment": {
+        "manager_version": "2.50.0",
+        "headless": true,
+        "fresh_profile": true,
+        "chrome": "159.0.8154.113",
+        "chromedriver": "159.0.8154.112"
+      },
+      "installation": "installed-behavior-probe",
+      "install_retry": false,
+      "permissions": "granted",
+      "permission_via": "chrome-extensions",
+      "observations": {
+        "blacklist": {
+          "received": [
+            [
+              "media:list",
+              "media:rate"
+            ]
+          ],
+          "replies": [],
+          "before": [
+            1,
+            1
+          ],
+          "after": [
+            1,
+            1
+          ]
+        },
+        "list": {
+          "kinds": [
+            "video",
+            "video",
+            "audio"
+          ],
+          "groups": [
+            "0",
+            "1",
+            "2"
+          ],
+          "paths": [
+            {
+              "frame": "3",
+              "path": "none",
+              "state": "inaccessible",
+              "count": null
+            }
+          ]
+        },
+        "all": {
+          "rates": [
+            2,
+            2,
+            2,
+            1,
+            1
+          ],
+          "paths": [
+            {
+              "frame": "3",
+              "path": "none",
+              "state": "inaccessible",
+              "count": null
+            }
+          ]
+        },
+        "selected": [
+          2,
+          2,
+          1.5,
+          1,
+          1
+        ],
+        "stale": {
+          "rates": [
+            2,
+            2,
+            1,
+            1,
+            1
+          ],
+          "message": "已调整 0 个媒体元素；1 个目标已失效，请刷新媒体列表；跳过 1 个 iframe"
+        },
+        "sandbox": {
+          "no_scripts": {
+            "frame": "1",
+            "path": "none",
+            "state": "unsupported",
+            "count": null
+          },
+          "opaque_allow_scripts": {
+            "frame": "2",
+            "path": "none",
+            "state": "inaccessible",
+            "count": null
+          },
+          "no_match": {
+            "frame": "3",
+            "path": "none",
+            "state": "inaccessible",
+            "count": null
+          },
+          "page_list_probe": "no-agent"
+        },
+        "navigating": {
+          "paths": [
+            {
+              "frame": "1",
+              "path": "none",
+              "state": "navigating",
+              "count": null
+            }
+          ],
+          "message": "已调整 0 个媒体元素；跳过 1 个 iframe"
+        },
+        "playing": {
+          "advanced": 2.309433,
+          "elapsed": 1.208,
+          "paused": false,
+          "rate": 2,
+          "steady": {
+            "advanced": 15.994992,
+            "elapsed": 8.000699999988079,
+            "paused": false,
+            "rate": 2
+          }
+        },
+        "inherited": {
+          "rates": [
+            2,
+            1,
+            1,
+            1,
+            1
+          ],
+          "paths": [
+            {
+              "frame": "1",
+              "path": "none",
+              "state": "excluded",
+              "count": null
+            },
+            {
+              "frame": "2",
+              "path": "none",
+              "state": "inaccessible",
+              "count": null
+            }
+          ]
+        },
+        "new_origin": {
+          "received": [
+            [],
+            1
+          ],
+          "paths": [
+            {
+              "frame": "1",
+              "path": "none",
+              "state": "inaccessible",
+              "count": null
+            },
+            {
+              "frame": "3",
+              "path": "none",
+              "state": "inaccessible",
+              "count": null
+            }
+          ],
+          "message": "已调整 0 个媒体元素；1 个目标已失效，请刷新媒体列表；跳过 2 个 iframe"
+        },
+        "top_only": {
+          "rates": [
+            2,
+            1,
+            1,
+            1,
+            1
+          ],
+          "paths": [],
+          "packets": [
+            [],
+            [],
+            []
+          ]
+        },
+        "restored": [
+          2,
+          2,
+          2,
+          1,
+          1
+        ],
+        "edition": "无代理版",
+        "migration": {
+          "file": "domarchia-noagent-backup.json",
+          "sha256": "e5a582d6e66cddf6090a73b0908defb6be0d413e14cfb87909b83115948e8cef",
+          "receiver": "standard",
+          "separate_storage": true,
+          "rates": [
+            1.25,
+            1,
+            1,
+            1,
+            1
+          ],
+          "script_cancelled": true
+        },
+        "dual": {
+          "hosts": 1,
+          "warning": true,
+          "commands_hidden": true
+        },
+        "preview": {
+          "invalid_rejected": true,
+          "no_op": true,
+          "blocked_warning": true,
+          "safe_focus": true,
+          "global_guard": true,
+          "untrusted_rejected": true,
+          "saved_original": true,
+          "escape": true,
+          "cancel": true,
+          "other_tab_preserved": true,
+          "fields_and_warnings": true
+        },
+        "packets": [
+          [],
+          [],
+          []
+        ],
+        "requests": {
+          "received": [
+            [
+              "media:list",
+              "media:rate"
+            ],
+            [
+              "media:list",
+              "media:rate"
+            ],
+            [
+              "media:list",
+              "media:rate"
+            ]
+          ],
+          "replies": [],
+          "before": [
+            2,
+            2,
+            1,
+            1,
+            1
+          ],
+          "after": [
+            2,
+            2,
+            1,
+            1,
+            1
+          ]
+        }
+      }
+    },
+    {
+      "manager": "scriptcat",
+      "sha256": "375fcb7555ef10595510811bd3b784796664ffd6a9c75a8a79cf3103ea57ec4a",
+      "started_at": "2026-12-28T05:22:13+0800",
+      "finished_at": "2026-12-28T05:22:56+0800",
+      "status": "passed",
+      "failed_stage": null,
+      "world": "no-agent",
+      "passed": [
+        "installed-top",
+        "iframe",
+        "edition",
+        "picker",
+        "复制文本",
+        "复制 HTML",
+        "danger-confirm",
+        "sandbox",
+        "page",
+        "passive-blacklist",
+        "storage-blacklist",
+        "fullscreen",
+        "media-no-ui",
+        "media-list",
+        "same-rate",
+        "nested-rate",
+        "target-selection",
+        "stale",
+        "zero-packets",
+        "page-request",
+        "local-navigation",
+        "sandbox-controls",
+        "navigating",
+        "playing-rate",
+        "scope-inherited",
+        "scope-top",
+        "scope-restore",
+        "restore-invalid",
+        "restore-unchanged",
+        "restore-global",
+        "restore-cancel",
+        "restore-conflict",
+        "restore-diff",
+        "backup-migration",
+        "dual-install"
+      ],
+      "environment": {
+        "manager_version": "1.5.2",
+        "headless": true,
+        "fresh_profile": true,
+        "chrome": "159.0.8154.113",
+        "chromedriver": "159.0.8154.112"
+      },
+      "installation": "installed-behavior-probe",
+      "install_retry": false,
+      "permissions": "granted",
+      "permission_via": "chrome-extensions",
+      "observations": {
+        "blacklist": {
+          "received": [
+            [
+              "media:list",
+              "media:rate"
+            ]
+          ],
+          "replies": [],
+          "before": [
+            1,
+            1
+          ],
+          "after": [
+            1,
+            1
+          ]
+        },
+        "list": {
+          "kinds": [
+            "video",
+            "video",
+            "audio"
+          ],
+          "groups": [
+            "0",
+            "1",
+            "2"
+          ],
+          "paths": [
+            {
+              "frame": "3",
+              "path": "none",
+              "state": "inaccessible",
+              "count": null
+            }
+          ]
+        },
+        "all": {
+          "rates": [
+            2,
+            2,
+            2,
+            1,
+            1
+          ],
+          "paths": [
+            {
+              "frame": "3",
+              "path": "none",
+              "state": "inaccessible",
+              "count": null
+            }
+          ]
+        },
+        "selected": [
+          2,
+          2,
+          1.5,
+          1,
+          1
+        ],
+        "stale": {
+          "rates": [
+            2,
+            2,
+            1,
+            1,
+            1
+          ],
+          "message": "已调整 0 个媒体元素；1 个目标已失效，请刷新媒体列表；跳过 1 个 iframe"
+        },
+        "sandbox": {
+          "no_scripts": {
+            "frame": "1",
+            "path": "none",
+            "state": "unsupported",
+            "count": null
+          },
+          "opaque_allow_scripts": {
+            "frame": "2",
+            "path": "none",
+            "state": "inaccessible",
+            "count": null
+          },
+          "no_match": {
+            "frame": "3",
+            "path": "none",
+            "state": "inaccessible",
+            "count": null
+          },
+          "page_list_probe": "no-agent"
+        },
+        "navigating": {
+          "paths": [
+            {
+              "frame": "1",
+              "path": "none",
+              "state": "navigating",
+              "count": null
+            }
+          ],
+          "message": "已调整 0 个媒体元素；跳过 1 个 iframe"
+        },
+        "playing": {
+          "advanced": 2.302863,
+          "elapsed": 1.2060999999940396,
+          "paused": false,
+          "rate": 2,
+          "steady": {
+            "advanced": 16.023066,
+            "elapsed": 8.015200000017881,
+            "paused": false,
+            "rate": 2
+          }
+        },
+        "inherited": {
+          "rates": [
+            2,
+            1,
+            1,
+            1,
+            1
+          ],
+          "paths": [
+            {
+              "frame": "1",
+              "path": "none",
+              "state": "excluded",
+              "count": null
+            },
+            {
+              "frame": "2",
+              "path": "none",
+              "state": "inaccessible",
+              "count": null
+            }
+          ]
+        },
+        "new_origin": {
+          "received": [
+            [],
+            1
+          ],
+          "paths": [
+            {
+              "frame": "1",
+              "path": "none",
+              "state": "inaccessible",
+              "count": null
+            },
+            {
+              "frame": "3",
+              "path": "none",
+              "state": "inaccessible",
+              "count": null
+            }
+          ],
+          "message": "已调整 0 个媒体元素；1 个目标已失效，请刷新媒体列表；跳过 2 个 iframe"
+        },
+        "top_only": {
+          "rates": [
+            2,
+            1,
+            1,
+            1,
+            1
+          ],
+          "paths": [],
+          "packets": [
+            [],
+            [],
+            []
+          ]
+        },
+        "restored": [
+          2,
+          2,
+          2,
+          1,
+          1
+        ],
+        "edition": "无代理版",
+        "migration": {
+          "file": "domarchia-noagent-backup.json",
+          "sha256": "e94b5c1e7690dcdcd5db0352e5878a5cc9f52448bab435f54ef7c52a1986b7c8",
+          "receiver": "standard",
+          "separate_storage": true,
+          "rates": [
+            1.25,
+            1,
+            1,
+            1,
+            1
+          ],
+          "script_cancelled": true
+        },
+        "dual": {
+          "hosts": 1,
+          "warning": true,
+          "commands_hidden": true
+        },
+        "preview": {
+          "invalid_rejected": true,
+          "no_op": true,
+          "blocked_warning": true,
+          "safe_focus": true,
+          "global_guard": true,
+          "untrusted_rejected": true,
+          "saved_original": true,
+          "escape": true,
+          "cancel": true,
+          "other_tab_preserved": true,
+          "fields_and_warnings": true
+        },
+        "packets": [
+          [],
+          [],
+          []
+        ],
+        "requests": {
+          "received": [
+            [
+              "media:list",
+              "media:rate"
+            ],
+            [
+              "media:list",
+              "media:rate"
+            ],
+            [
+              "media:list",
+              "media:rate"
+            ]
+          ],
+          "replies": [],
+          "before": [
+            2,
+            2,
+            1,
+            1,
+            1
+          ],
+          "after": [
+            2,
+            2,
+            1,
+            1,
+            1
+          ]
+        }
+      }
+    }
+  ]
+}
