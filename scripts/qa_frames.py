@@ -1,5 +1,6 @@
 """Two-origin browser checks for the exact installed DOMARCHIA distribution."""
 
+import os
 import secrets
 import threading
 import time
@@ -169,7 +170,17 @@ class FrameChecks:
         assert rows == [{"frame": "3", "path": "port", "state": "ack", "count": "2"}], rows
         assert len(self.rows("#media-targets .hint")) == 1
         assert "黑名单" in self.shadow('#media-targets [data-frame="3"] .hint').text
+        dialog = self.shadow("dialog")
+        assert dialog.get_property("scrollWidth") <= dialog.get_property("clientWidth")
+        status = self.shadow("output").rect
+        assert status["y"] + status["height"] <= dialog.rect["y"] + dialog.rect["height"], status
         self.passed()
+
+        if os.environ.get("DOMARCHIA_QA_SCREENSHOT") == "1":
+            # Capture only our local media fixture, never extension or permission tabs.
+            assert self.driver.current_url == TOP + "/media/top"
+            image = self.qa.OUT / (self.result["manager"] + "-media.png")
+            assert self.driver.save_screenshot(str(image))
 
         self.stage("same-rate")
         output, rows = self.command("媒体倍速", "已调整")
@@ -196,6 +207,9 @@ class FrameChecks:
             (3, "audio", [2, 1.5, 2, 2, 1.5]),
         ]:
             self.shadow(f'#media-targets [data-frame="{number}"] input[data-kind="{kind}"]').click()
+            self.shadow("#media-toggle").click()
+            assert not self.shadow("#media-targets").is_displayed()
+            assert "已选 1 项" in self.shadow("#media-scope").text
             for _ in range(2):
                 output, rows = self.command("媒体倍速", "已调整 1 个")
                 actual = self.rates()
@@ -205,6 +219,8 @@ class FrameChecks:
                     assert rows == [{"frame": "3", "path": "port", "state": "ack", "count": "1"}], rows
                 else:
                     assert rows == [], rows
+            self.shadow("#media-toggle").click()
+            assert len(self.rows("#media-targets input:checked")) == 1
             if number == 1:
                 self.shadow("#media-clear").click()
         self.passed()

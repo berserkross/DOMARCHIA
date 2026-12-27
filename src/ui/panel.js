@@ -17,25 +17,35 @@ export function mountPanel(registry, store, session) {
     .row input{width:70px} #search{width:100%} #box{position:fixed;outline:2px solid #007969;pointer-events:none;z-index:2147483647}
     textarea,pre{display:block;width:100%;min-height:5em;white-space:pre-wrap;overflow-wrap:anywhere;font:14px monospace}
     pre{max-height:40vh;overflow:auto} #editor label{display:block;margin:8px 0} output{white-space:pre-wrap;overflow-wrap:anywhere}
-    #media{font:14px/1.5 system-ui;color:#162a30;border-top:1px solid #d2dedb;padding:8px 0}
-    #media-scope{font-weight:600;flex:1} #media-clear:disabled{opacity:.56;cursor:default}
-    #media-targets,#media-paths{max-height:21vh;overflow:auto;overscroll-behavior:contain}
-    #media fieldset{margin:4px 0 8px;padding:4px 8px;border:1px solid #b8c9c6;border-radius:6px}
+    button{background:#f6f8f8} button:enabled:hover{background:#e4eeec;border-color:#648b85}
+    button:focus-visible,input:focus-visible{outline:2px solid #007969;outline-offset:1px}
+    .row label{display:flex;align-items:center;gap:5px;font:14px system-ui}
+    #media-actions{display:flex;gap:8px;flex-wrap:wrap} #media-actions .row{flex:1 0 auto;margin:8px 0}
+    #media-actions .rate{flex-grow:2} #media-actions .rate button{background:#135d59;color:white;border-color:#135d59}
+    #media-actions .rate button:hover{background:#0b4744} #media-actions button{overflow-wrap:anywhere}
+    #results output{background:#eaf5f1;color:#184c48;padding:7px 10px;border-radius:6px}
+    #media{font:14px/1.5 system-ui;color:#162a30;border-bottom:1px solid #d2dedb;padding:0 0 8px}
+    #media-scope{font-weight:600;flex:1} #media header button{padding:4px 8px;font-size:13px}
+    #media-clear:disabled{opacity:.58;cursor:default}
+    #media-targets,#media-paths{max-height:30vh;overflow:auto;overscroll-behavior:contain}
+    #media-targets{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,186px),1fr));gap:6px}
+    #media fieldset{min-width:0;margin:0;padding:4px 6px;border:1px solid #b8c9c6;border-radius:6px}
     #media legend{color:#135d59;font-weight:600} #media label{display:flex;align-items:center;gap:6px;cursor:pointer;padding:4px}
     #media input{accent-color:#135d59;width:16px;height:16px} #media label:has(:checked){background:#e2f4ef}
     #media .hint{display:block;background:#fff1ca;color:#744200;padding:3px 6px;border-radius:4px}
-    #media-paths{max-height:12vh;font-size:13px;color:#425859} #media-paths div:not([data-state="ack"]){color:#914813}
+    #media-paths{margin-top:6px;max-height:12vh;font-size:13px;color:#425859} #media-paths div:not([data-state="ack"]){color:#914813}
     output{display:block;font:14px/1.5 system-ui;color:#162a30}
   </style><button id="orb" aria-label="打开 DOMARCHIA">域</button><div hidden id="box"></div>
   <button hidden id="cancel">取消选取</button><dialog aria-label="DOMARCHIA"><header><strong>DOMARCHIA</strong>
   <button id="close">关闭</button></header><input id="search" aria-label="搜索命令" placeholder="搜索命令">
-  <div id="results"></div>
+  <div id="results"><div id="media-actions"></div>
   <section id="media" hidden aria-label="媒体控制">
     <div id="media-selection" hidden><header><span id="media-scope" aria-live="polite"></span>
-      <button id="media-clear">清空选择</button></header>
+      <button id="media-clear">清空选择</button>
+      <button id="media-toggle" aria-controls="media-targets" aria-expanded="true">收起</button></header>
       <div id="media-targets"></div></div>
     <div id="media-paths" aria-label="最近一次跨源请求"></div>
-  </section>
+  </section><div id="commands"></div></div>
   <footer><button id="pick">选取元素</button><button id="manage">管理按钮</button>
   <button id="terminal">命令行</button><button id="settings">配置</button></footer>
   <section id="editor" hidden></section><output role="status"></output></dialog>
@@ -43,7 +53,12 @@ export function mountPanel(registry, store, session) {
   <pre tabindex="0" dir="ltr"></pre><button id="deny" autofocus>取消</button><button id="allow">仅执行这一次</button></dialog></template>`;
   const q = selector => root.querySelector(selector);
   const dialog = q("dialog"), orb = q("#orb"), editor = q("#editor"), search = q("#search");
-  const status = text => { q("output").textContent = String(text ?? "已执行"); };
+  function status(text, media = false) {
+    const output = q("output");
+    if (media) q("#media-actions").after(output);
+    else dialog.append(output);
+    output.textContent = String(text ?? "已执行");
+  }
   function confirmRun({ name, world, source }) {
     if (q("#confirm")) return false;
     const box = q("template").content.firstElementChild.cloneNode(true);
@@ -77,13 +92,13 @@ export function mountPanel(registry, store, session) {
     if (media && area.inert) return;
     if (media) {
       area.inert = true;
-      status("正在检查媒体…");
+      status("正在检查媒体…", true);
     }
     try {
       const result = await execute(request, registry, args, host, confirmRun, undefined, session);
       if (media && result?.type === id) {
         renderMedia(result);
-        status(result.message);
+        status(result.message, true);
       } else status(result);
     } finally {
       if (media) area.inert = false;
@@ -121,15 +136,17 @@ export function mountPanel(registry, store, session) {
     return index === query.length;
   }
   function render() {
-    const results = q("#results");
+    const results = q("#commands"), media = q("#media-actions");
     results.replaceChildren();
+    media.replaceChildren();
     for (const command of registry.values()) {
       if (!command.enabled) continue;
       const action = command.kind === "action" ? registry.get(command.actionId) : command;
       const name = command.name || action.name || command.id;
       if (!matches(name + " " + command.id, search.value.trim().toLowerCase())) continue;
-      const row = node(results, "div");
-      row.className = "row";
+      const primary = command.id === "media:rate" || command.id === "media:list";
+      const row = node(primary ? media : results, "div");
+      row.className = command.id === "media:rate" ? "row rate" : "row";
       button(row, (command.danger ? "⚠ " : "") + name, () => run(command.id, values()));
       const values = parameterInputs(row, action, command.args);
     }

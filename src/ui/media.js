@@ -13,8 +13,16 @@ export function mediaView(root, session, node) {
   const targets = root.querySelector("#media-targets");
   const paths = root.querySelector("#media-paths");
   const clear = root.querySelector("#media-clear");
+  const toggle = root.querySelector("#media-toggle");
   const scope = root.querySelector("#media-scope");
   const selected = new Set();
+
+  function expand(open) {
+    targets.hidden = !open;
+    toggle.setAttribute("aria-expanded", String(open));
+    toggle.textContent = open ? "收起" : "展开";
+  }
+  toggle.onclick = () => expand(targets.hidden);
 
   function updateScope() {
     session.targets = selected.size ? [...selected] : undefined;
@@ -30,6 +38,7 @@ export function mediaView(root, session, node) {
   function renderItems(items) {
     selected.clear();
     updateScope();
+    expand(true);
     targets.replaceChildren();
     let frame, group;
     for (const item of items) {
