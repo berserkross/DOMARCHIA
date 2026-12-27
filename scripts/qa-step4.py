@@ -1,4 +1,5 @@
 import contextlib
+import hashlib
 import json
 import os
 import re
@@ -8,6 +9,7 @@ import tempfile
 import threading
 import time
 import traceback
+import zipfile
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
@@ -21,6 +23,7 @@ from selenium.webdriver.support.ui import Select
 
 BASE = Path(__file__).resolve().parent.parent
 HARNESS = BASE / "tmp" / "20261203-step4"
+OUT = Path(os.environ.get("DOMARCHIA_QA_OUTPUT", BASE / "tmp" / "qa-step4")).resolve()
 DIST = BASE / "dist" / "domarchia.user.js"
 SERVER_URL = "http://127.0.0.1:18764"
 INSTALL_URL = SERVER_URL + "/install"
@@ -37,6 +40,9 @@ BEHAVIORS = (
     "page",
     "storage-blacklist",
     "fullscreen",
+    "passive-blacklist", "media-no-ui", "media-list", "referrer-path",
+    "same-rate", "nested-rate", "cross-rate", "target-selection",
+    "stale", "sandbox-controls", "navigating", "world-probe",
 )
 INSTALL_TIMEOUT = 30
 PAGE_TIMEOUT = 30
@@ -70,6 +76,9 @@ class Handler(BaseHTTPRequestHandler):
             body, mime = DIST.read_bytes(), "application/javascript"
         elif path == "/install":
             body, mime = b'<a id="install" href="/domarchia.user.js">Install DOMARCHIA</a>', "text/html"
+        elif path.startswith(("/media/", "/identity/")) or path == "/blocked":
+            from qa_frames import fixture
+            body, mime = fixture(self.path)
         elif path == "/frame":
             body, mime = b"<p>iframe</p>", "text/html"
         else:
@@ -81,12 +90,23 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(body)
 
+    def do_POST(self):
+        from qa_frames import record_probe
+        length = int(self.headers.get("Content-Length", 0))
+        if self.path != "/report" or not 0 < length < 16384:
+            self.send_error(400)
+            return
+        record_probe(json.loads(self.rfile.read(length)))
+        self.send_response(204)
+        self.end_headers()
+
     def log_message(self, *_args):
         return
 
 
-SERVER = ThreadingHTTPServer(("127.0.0.1", 18764), Handler)
-threading.Thread(target=SERVER.serve_forever, daemon=True).start()
+if "--summary" not in sys.argv:
+    SERVER = ThreadingHTTPServer(("127.0.0.1", 18764), Handler)
+    threading.Thread(target=SERVER.serve_forever, daemon=True).start()
 
 
 class StageFailure(RuntimeError):
@@ -141,6 +161,7 @@ def process_tree_kill(pid, label):
             ["taskkill", "/PID", str(pid), "/T", "/F"],
             capture_output=True,
             text=True,
+            errors="replace",
             timeout=8,
             creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
         )
@@ -152,10 +173,12 @@ def process_tree_kill(pid, label):
 def quit_driver(driver, firefox_pid, geckodriver_pid):
     if driver is not None:
         finished = threading.Event()
+        clean = threading.Event()
 
         def do_quit():
             try:
                 driver.quit()
+                clean.set()
             except Exception as exc:
                 print("QUIT_ERROR", repr(exc))
             finally:
@@ -164,6 +187,8 @@ def quit_driver(driver, firefox_pid, geckodriver_pid):
         threading.Thread(target=do_quit, daemon=True).start()
         if not finished.wait(8):
             print("QUIT_TIMEOUT")
+        if clean.is_set():
+            return
     process_tree_kill(firefox_pid, "firefox")
     process_tree_kill(geckodriver_pid, "geckodriver")
 
@@ -905,16 +930,16 @@ def make_driver(manager, profile):
 
     environment = {
         **os.environ,
-        "TMP": str(HARNESS / "runtime"),
-        "TEMP": str(HARNESS / "runtime"),
-        "TMPDIR": str(HARNESS / "runtime"),
+        "TMP": str(OUT / "runtime"),
+        "TEMP": str(OUT / "runtime"),
+        "TMPDIR": str(OUT / "runtime"),
         "MOZ_CRASHREPORTER_DISABLE": "1",
         # Firefox 150+ runs moz-extension documents as privileged browsing
         # contexts; without this Marionette rejects every command on them with
         # "does not support browsing contexts in privileged scope".
         "MOZ_REMOTE_ALLOW_SYSTEM_ACCESS": "1",
     }
-    (HARNESS / "runtime").mkdir(exist_ok=True)
+    (OUT / "runtime").mkdir(exist_ok=True)
 
     options = webdriver.FirefoxOptions()
     options.binary_location = str(binary)
@@ -944,7 +969,7 @@ def make_driver(manager, profile):
         executable_path=str(HARNESS / "geckodriver.exe"),
         service_args=["--allow-system-access"],
         env=environment,
-        log_output=str(HARNESS / (manager + ".log")),
+        log_output=str(OUT / (manager + ".log")),
     )
     driver = webdriver.Firefox(options=options, service=service)
     driver.set_page_load_timeout(15)
@@ -1088,7 +1113,9 @@ def run_behaviors(driver, result):
     mark(result, "blacklist")
     click_shadow(driver, "#settings")
     field = shadow_query(driver, "#editor textarea")
-    field.send_keys(Keys.END, Keys.ENTER, "*://*/blocked")
+    field.send_keys(Keys.END, Keys.ENTER, "*://*/blocked", Keys.ENTER, SERVER_URL, Keys.ENTER)
+    patterns = field.get_property("value").splitlines()
+    assert "*://*/blocked" in patterns and SERVER_URL in patterns, patterns
     click_named(driver, "保存黑名单")
     wait_until(driver, lambda: "已保存" in shadow_query(driver, "output").text, 10, "blacklist-save")
     click_shadow(driver, "#close")
@@ -1096,6 +1123,9 @@ def run_behaviors(driver, result):
     driver.get(SERVER_URL + "/blocked")
     if find_root(driver) is not None:
         raise StageFailure("blacklist", "UI mounted on a blacklisted page")
+    from qa_frames import FrameChecks
+    frames = FrameChecks(driver, result, sys.modules[__name__])
+    frames.passive_blacklist()
     driver.get(TEST_URL)
     wait_until(driver, lambda: find_root(driver), 10, "blacklist-recovery")
     result["passed"].append("storage-blacklist")
@@ -1123,6 +1153,7 @@ def run_behaviors(driver, result):
 def run_manager(manager):
     result = {
         "manager": manager,
+        "sha256": hashlib.sha256(DIST.read_bytes()).hexdigest(),
         "started_at": now(),
         "status": "failed",
         "failed_stage": None,
@@ -1137,8 +1168,8 @@ def run_manager(manager):
     driver = None
     firefox_pid = None
     geckodriver_pid = None
-    output_path = HARNESS / (manager + ".out")
-    result_path = HARNESS / (manager + "-results.json")
+    output_path = OUT / (manager + ".out")
+    result_path = OUT / (manager + "-results.json")
 
     with output_path.open("w", encoding="utf-8") as output:
         stream = Tee(sys.__stdout__, output)
@@ -1151,7 +1182,7 @@ def run_manager(manager):
                     profile = Path(reusable)
                     profile.mkdir(parents=True, exist_ok=True)
                 else:
-                    profile = Path(tempfile.mkdtemp(prefix="profile-%s-" % manager, dir=str(HARNESS)))
+                    profile = Path(tempfile.mkdtemp(prefix="profile-%s-" % manager, dir=str(OUT)))
                 result["profile"] = str(profile)
                 driver, service, extension = make_driver(manager, profile)
 
@@ -1163,6 +1194,18 @@ def run_manager(manager):
                     geckodriver_pid = service.process.pid if service.process else None
                 except AttributeError:
                     geckodriver_pid = None
+
+                with zipfile.ZipFile(extension) as xpi:
+                    version = json.loads(xpi.read("manifest.json"))["version"]
+                caps = driver.capabilities
+                result["environment"] = {
+                    "firefox": caps["browserVersion"],
+                    "build_id": caps.get("moz:buildID"),
+                    "geckodriver": caps.get("moz:geckodriverVersion"),
+                    "headless": caps.get("moz:headless"),
+                    "manager_version": version,
+                    "fresh_profile": not reusable,
+                }
 
                 addon_id = reusable_addon_id(profile) if reusable else None
                 if addon_id:
@@ -1190,8 +1233,14 @@ def run_manager(manager):
 
                 driver.switch_to.default_content()
                 run_behaviors(driver, result)
+                from qa_frames import FrameChecks
+                FrameChecks(driver, result, sys.modules[__name__]).run()
+                if sorted(result["passed"]) != sorted(BEHAVIORS):
+                    raise StageFailure("coverage", "incomplete or duplicate behavior set")
+                if hashlib.sha256(DIST.read_bytes()).hexdigest() != result["sha256"]:
+                    raise StageFailure("distribution", "distribution changed during acceptance")
                 result["status"] = "passed"
-                print(manager, "10/10 PASS")
+                print(manager, "%d/%d PASS" % (len(result["passed"]), len(BEHAVIORS)))
             except StageFailure as exc:
                 result["failed_stage"] = exc.stage
                 result["error"] = str(exc)
@@ -1219,8 +1268,8 @@ def write_summary(results):
     lines = [
         "# Step 4 验收摘要",
         "",
-        "| 管理器 | 状态 | 通过项 | 失败阶段 | 证据 |",
-        "|---|---|---|---|---|",
+        "| 管理器 | world | 状态 | 通过项 | 禁脚本 / opaque / 未匹配 | 失败阶段 | 证据 |",
+        "|---|---|---|---|---|---|---|",
     ]
     for item in results:
         manager = item.get("manager", "?")
@@ -1228,10 +1277,13 @@ def write_summary(results):
         ok = item.get("status") == "passed"
         status = "**通过**" if ok else "未通过"
         stage = "" if ok else (item.get("failed_stage") or "unexpected")
-        evidence = "tmp/%s/%s-results.json" % (HARNESS.name, manager)
+        evidence = manager + "-results.json"
+        sandbox = item.get("observations", {}).get("sandbox", {})
+        controls = " / ".join(sandbox.get(key, {}).get("state", "未测")
+                              for key in ("no_scripts", "opaque_allow_scripts", "no_match"))
         lines.append(
-            "| %s | %s | %d / %d | %s | `%s` |"
-            % (manager, status, len(passed), len(BEHAVIORS), stage, evidence)
+            "| %s | %s | %s | %d / %d | %s | %s | `%s` |"
+            % (manager, item.get("world", "未测"), status, len(passed), len(BEHAVIORS), controls, stage, evidence)
         )
     missing = [name for name in BEHAVIORS if not any(name in (r.get("passed") or []) for r in results)]
     if missing:
@@ -1239,7 +1291,7 @@ def write_summary(results):
     verdict = "全部通过" if all(item.get("status") == "passed" for item in results) else "存在未通过项"
     lines += ["", "结论：**%s**（%d 个管理器）" % (verdict, len(results)), ""]
     text = "\n".join(lines)
-    (HARNESS / "summary.md").write_text(text, encoding="utf-8")
+    (OUT / "summary.md").write_text(text, encoding="utf-8")
     say(text)
     return text
 
@@ -1247,21 +1299,36 @@ def write_summary(results):
 def load_results(managers):
     results = []
     for manager in managers:
-        path = HARNESS / (manager + "-results.json")
+        path = OUT / (manager + "-results.json")
         if path.exists():
-            results.append(json.loads(path.read_text(encoding="utf-8")))
+            item = json.loads(path.read_text(encoding="utf-8"))
+            if item.get("manager") != manager:
+                raise SystemExit("验收记录与管理器不符")
+            results.append(item)
     return results
 
 
 def main():
+    if not __debug__:
+        raise SystemExit("验收需要开启 Python 断言，请勿使用 -O")
     if not DIST.exists():
         raise SystemExit("dist/domarchia.user.js not found: %s" % DIST)
 
+    OUT.mkdir(parents=True, exist_ok=True)
+    unknown = set(sys.argv[1:]) - set(MANAGERS) - {"--summary"}
+    if unknown:
+        raise SystemExit("未知参数 " + ", ".join(sorted(unknown)))
     selected = [manager for manager in sys.argv[1:] if manager in MANAGERS]
     if "--summary" in sys.argv:
         existing = load_results(selected or list(MANAGERS))
-        if not existing:
-            raise SystemExit("没有可汇总的结果文件，先跑一次验收")
+        if len(existing) != len(selected or MANAGERS):
+            raise SystemExit("缺少所选管理器的验收记录")
+        digest = hashlib.sha256(DIST.read_bytes()).hexdigest()
+        for item in existing:
+            if item.get("sha256") != digest:
+                raise SystemExit("验收记录与当前产物不符")
+            if item.get("status") == "passed" and sorted(item.get("passed", [])) != sorted(BEHAVIORS):
+                raise SystemExit("验收记录未覆盖当前用例")
         write_summary(existing)
         raise SystemExit(0 if all(item.get("status") == "passed" for item in existing) else 1)
 
@@ -1269,15 +1336,19 @@ def main():
         selected = list(MANAGERS)
 
     results = []
+    second = ThreadingHTTPServer(("127.0.0.1", 18765), Handler)
+    threading.Thread(target=second.serve_forever, daemon=True).start()
     try:
         for manager in selected:
             results.append(run_manager(manager))
     finally:
+        second.shutdown()
+        second.server_close()
         SERVER.shutdown()
         SERVER.server_close()
 
     write_summary(results)
-    print(json.dumps(results, ensure_ascii=False, indent=2))
+    print("EVIDENCE", OUT)
     raise SystemExit(0 if all(item["status"] == "passed" for item in results) else 1)
 
 
