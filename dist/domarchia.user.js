@@ -5,7 +5,6 @@
 // @description  桌面网页控制台
 // @license      Apache-2.0
 // @match        *://*/*
-// @noframes
 // @sandbox      DOM
 // @inject-into  content
 // @run-at       document-end
@@ -167,6 +166,87 @@
     };
   }
 
+  // src/core/media.js
+  function createMediaIndex() {
+    const frameIds = /* @__PURE__ */ new WeakMap();
+    const mediaIds = /* @__PURE__ */ new WeakMap();
+    let nextFrame = 0, nextMedia = 0;
+    function scan(root) {
+      const local = [], remote = [], visited = /* @__PURE__ */ new Set();
+      function visit(doc, frame, depth) {
+        if (visited.has(doc)) return;
+        visited.add(doc);
+        local.push({ frame, doc, elements: Array.from(doc.querySelectorAll("video,audio")) });
+        if (depth >= 8) return;
+        for (const child of doc.querySelectorAll("iframe")) {
+          if (!frameIds.has(child)) frameIds.set(child, ++nextFrame);
+          const id = frameIds.get(child);
+          let nested, win;
+          try {
+            win = child.contentWindow;
+          } catch {
+          }
+          try {
+            nested = child.contentDocument;
+          } catch {
+          }
+          if (!nested) {
+            remote.push({ frame: id, win, state: win ? void 0 : "unsupported" });
+            continue;
+          }
+          if (nested.URL === "about:blank" && (child.hasAttribute("srcdoc") || child.src && child.src !== "about:blank")) {
+            remote.push({ frame: id, state: "navigating" });
+            continue;
+          }
+          visit(nested, id, depth + 1);
+        }
+      }
+      visit(root, 0, 0);
+      return { local, remote };
+    }
+    function list(groups) {
+      const items = [];
+      for (const { frame, doc, elements } of groups) {
+        for (const element of elements) {
+          let entry = mediaIds.get(element);
+          if (!entry || entry.doc !== doc) {
+            if (nextMedia >= 999999) continue;
+            entry = { doc, id: "m" + ++nextMedia };
+            mediaIds.set(element, entry);
+          }
+          const seconds = element.duration;
+          items.push({
+            frame,
+            id: entry.id,
+            kind: element.localName,
+            durationSec: Number.isFinite(seconds) ? Math.max(0, Math.min(86400, Math.round(seconds))) : 0,
+            paused: element.paused
+          });
+        }
+      }
+      return items;
+    }
+    function apply(groups, rate, targets) {
+      const remaining = targets && new Set(targets);
+      let count = 0;
+      for (const { doc, elements } of groups) {
+        for (const element of elements) {
+          if (remaining) {
+            const entry = mediaIds.get(element);
+            if (entry?.doc !== doc || !remaining.delete(entry.id)) continue;
+          }
+          try {
+            element.playbackRate = rate;
+            if (element.playbackRate === rate) count++;
+          } catch {
+          }
+        }
+      }
+      return { count, stale: remaining?.size ?? 0 };
+    }
+    return { scan, list, apply };
+  }
+
   // src/commands/builtin.js
   function selection() {
     const target = document.querySelector('[data-da-selected="true"]');
@@ -183,10 +263,19 @@
       id: "media:rate",
       name: "媒体倍速",
       parameters: { rate: number("倍速", 2, 0.25, 4) },
-      handler({ rate }) {
+      async handler({ rate }, host, context) {
+        if (context) return context.frames.rate(rate, context.targets);
         const media = document.querySelectorAll("video,audio");
         for (const element of media) element.playbackRate = rate;
         return "已调整 " + media.length + " 个媒体元素";
+      }
+    },
+    {
+      id: "media:list",
+      name: "媒体列表",
+      async handler(args, host, context) {
+        if (context) return context.frames.list();
+        return createMediaIndex().list([{ frame: 0, doc: document, elements: document.querySelectorAll("video,audio") }]);
       }
     },
     {
@@ -329,7 +418,7 @@ ${source}
     }
     return line.trim();
   }
-  async function execute(request, registry, args, host, confirm, runners = { sandbox: runSandbox, page: runPage }) {
+  async function execute(request, registry, args, host, confirm, runners = { sandbox: runSandbox, page: runPage }, context) {
     const command = typeof request === "string" ? registry.get(request) : request;
     if (!command?.enabled) throw new Error("命令不存在或已停用。手输 JS 请使用 eval: 前缀。");
     const action = command.kind === "action" ? registry.get(command.actionId) : command;
@@ -346,7 +435,7 @@ ${source}
       if (!rule.validate(value)) throw new Error(rule.label + "参数无效");
       values[key] = value;
     }
-    return action.handler(values, host);
+    return action.handler(values, host, context);
   }
 
   // src/ui/settings.js
@@ -401,8 +490,91 @@ ${source}
     });
   }
 
+  // src/ui/media.js
+  var stateText = {
+    ack: "已响应",
+    rejected: "已拒绝",
+    "no-agent": "未收到代理回复",
+    timeout: "响应超时",
+    unsupported: "不可用",
+    navigating: "导航中",
+    unauthenticated: "无法校验",
+    stale: "目标已失效"
+  };
+  function duration(seconds) {
+    if (!seconds) return "时长未知";
+    return Math.floor(seconds / 60) + ":" + String(seconds % 60).padStart(2, "0");
+  }
+  function mediaView(root, session, node) {
+    const section = root.querySelector("#media");
+    const targets = root.querySelector("#media-targets");
+    const paths = root.querySelector("#media-paths");
+    const clear = root.querySelector("#media-clear");
+    const scope = root.querySelector("#media-scope");
+    const selected = /* @__PURE__ */ new Set();
+    function updateScope() {
+      session.targets = selected.size ? [...selected] : void 0;
+      clear.disabled = !selected.size;
+      scope.textContent = selected.size ? "仅调整已选 " + selected.size + " 项" : "未勾选，将调整全部媒体";
+    }
+    clear.onclick = () => {
+      for (const box of targets.querySelectorAll("input")) box.checked = false;
+      selected.clear();
+      updateScope();
+    };
+    function renderItems(items) {
+      selected.clear();
+      updateScope();
+      targets.replaceChildren();
+      let frame, group;
+      for (const item of items) {
+        if (frame !== item.frame) {
+          frame = item.frame;
+          group = node(targets, "fieldset");
+          group.dataset.frame = frame;
+          node(group, "legend", frame ? "iframe " + frame : "顶层页面");
+          if (item.hint === "blacklist-referrer") {
+            node(group, "small", "该 iframe 的来源页命中黑名单，仅提示").className = "hint";
+          }
+        }
+        const row = node(group, "label");
+        const box = node(row, "input");
+        box.type = "checkbox";
+        box.dataset.kind = item.kind;
+        box.onchange = () => {
+          if (box.checked) selected.add(item);
+          else selected.delete(item);
+          updateScope();
+        };
+        node(row, "span", [
+          item.kind === "video" ? "视频" : "音频",
+          duration(item.durationSec),
+          item.paused ? "已暂停" : "播放中"
+        ].join(" · "));
+      }
+      if (!items.length) node(targets, "span", "未找到媒体，待页面加载后重试");
+      targets.scrollTop = 0;
+      root.querySelector("#media-selection").hidden = false;
+    }
+    return (result) => {
+      if (result.type === "media:list") renderItems(result.items);
+      paths.replaceChildren();
+      for (const { frame, path, state, count, code, stale } of result.diagnostics) {
+        const detail = [`iframe ${frame}`, path === "none" ? "未发送" : path, stateText[state]];
+        if (count !== void 0) detail.push(count + " 项");
+        if (stale) detail.push(stale + " 项已失效");
+        if (code) detail.push(code);
+        const row = node(paths, "div", detail.join(" · "));
+        Object.assign(row.dataset, { frame, path, state });
+        if (count !== void 0) row.dataset.count = count;
+      }
+      paths.hidden = !paths.childElementCount;
+      section.hidden = paths.hidden && root.querySelector("#media-selection").hidden;
+    };
+  }
+
   // src/ui/panel.js
-  function mountPanel(registry, store) {
+  function mountPanel(registry, store, session) {
     const host = document.body.appendChild(document.createElement("div"));
     const root = host.attachShadow({ mode: "closed" });
     root.innerHTML = `<style>
@@ -416,10 +588,26 @@ ${source}
     .row input{width:70px} #search{width:100%} #box{position:fixed;outline:2px solid #007969;pointer-events:none;z-index:2147483647}
     textarea,pre{display:block;width:100%;min-height:5em;white-space:pre-wrap;overflow-wrap:anywhere;font:14px monospace}
     pre{max-height:40vh;overflow:auto} #editor label{display:block;margin:8px 0} output{white-space:pre-wrap;overflow-wrap:anywhere}
+    #media{font:14px/1.5 system-ui;color:#162a30;border-top:1px solid #d2dedb;padding:8px 0}
+    #media-scope{font-weight:600;flex:1} #media-clear:disabled{opacity:.56;cursor:default}
+    #media-targets,#media-paths{max-height:21vh;overflow:auto;overscroll-behavior:contain}
+    #media fieldset{margin:4px 0 8px;padding:4px 8px;border:1px solid #b8c9c6;border-radius:6px}
+    #media legend{color:#135d59;font-weight:600} #media label{display:flex;align-items:center;gap:6px;cursor:pointer;padding:4px}
+    #media input{accent-color:#135d59;width:16px;height:16px} #media label:has(:checked){background:#e2f4ef}
+    #media .hint{display:block;background:#fff1ca;color:#744200;padding:3px 6px;border-radius:4px}
+    #media-paths{max-height:12vh;font-size:13px;color:#425859} #media-paths div:not([data-state="ack"]){color:#914813}
+    output{display:block;font:14px/1.5 system-ui;color:#162a30}
   </style><button id="orb" aria-label="打开 DOMARCHIA">域</button><div hidden id="box"></div>
   <button hidden id="cancel">取消选取</button><dialog aria-label="DOMARCHIA"><header><strong>DOMARCHIA</strong>
   <button id="close">关闭</button></header><input id="search" aria-label="搜索命令" placeholder="搜索命令">
-  <div id="results"></div><footer><button id="pick">选取元素</button><button id="manage">管理按钮</button>
+  <div id="results"></div>
+  <section id="media" hidden aria-label="媒体控制">
+    <div id="media-selection" hidden><header><span id="media-scope" aria-live="polite"></span>
+      <button id="media-clear">清空选择</button></header>
+      <div id="media-targets"></div></div>
+    <div id="media-paths" aria-label="最近一次跨源请求"></div>
+  </section>
+  <footer><button id="pick">选取元素</button><button id="manage">管理按钮</button>
   <button id="terminal">命令行</button><button id="settings">配置</button></footer>
   <section id="editor" hidden></section><output role="status"></output></dialog>
   <template><dialog id="confirm" aria-label="危险操作确认"><strong>⚠ 危险操作</strong><p></p>
@@ -452,8 +640,26 @@ ${source}
         box.addEventListener("close", () => finish(false), { once: true });
       });
     }
+    const renderMedia = mediaView(root, session, node);
     async function run(request, args) {
-      status(await execute(request, registry, args, host, confirmRun));
+      const command = registry.get(request);
+      const id = command?.actionId ?? command?.id;
+      const media = id === "media:list" || id === "media:rate";
+      const area = q("#media");
+      if (media && area.inert) return;
+      if (media) {
+        area.inert = true;
+        status("正在检查媒体…");
+      }
+      try {
+        const result = await execute(request, registry, args, host, confirmRun, void 0, session);
+        if (media && result?.type === id) {
+          renderMedia(result);
+          status(result.message);
+        } else status(result);
+      } finally {
+        if (media) area.inert = false;
+      }
     }
     function node(parent, tag, text) {
       const item = parent.appendChild(document.createElement(tag));
@@ -627,14 +833,320 @@ ${source}
     });
   }
 
+  // src/core/media-protocol.js
+  var validNonce = (value) => typeof value === "string" && /^[0-9a-f]{32}$/.test(value);
+  var validId2 = (value) => typeof value === "string" && /^m\d{1,6}$/.test(value);
+  var integer = (value, max) => Number.isInteger(value) && value >= 0 && value <= max;
+  var listErrors = ["unsupported", "internal", "identity"];
+  var rateErrors = [...listErrors, "stale", "bad-targets"];
+  var validRate = (rate) => Number.isFinite(rate) && rate >= 0.25 && rate <= 4;
+  var validCounts = ({ count, stale }) => integer(count, 1e4) && integer(stale, 1e4) && count + stale <= 1e4;
+  function validateRequest(data) {
+    if (data?.ns !== "domarchia" || data.v !== 1 || !validNonce(data.nonce)) return;
+    if (data.type === "media:list") {
+      if ("rate" in data || "targets" in data || "listNonce" in data) return;
+    } else if (data.type === "media:rate") {
+      if (!validRate(data.rate)) return;
+      if ("listNonce" in data && (!validNonce(data.listNonce) || !("targets" in data))) return;
+      if ("targets" in data) {
+        if (!Array.isArray(data.targets) || data.targets.length > 100) return "bad-targets";
+        for (const id of data.targets) if (!validId2(id)) return "bad-targets";
+      }
+    } else return;
+    return "ok";
+  }
+  function httpOrigin(value) {
+    if (typeof value !== "string") return "";
+    try {
+      const url = new URL(value);
+      if (url.protocol === "http:" || url.protocol === "https:") return url.origin;
+    } catch {
+    }
+    return "";
+  }
+  function cleanItems(items) {
+    if (!Array.isArray(items) || items.length > 1e3) return null;
+    const result = [], seen = /* @__PURE__ */ new Set();
+    for (const item of items) {
+      if (!validId2(item?.id) || seen.has(item.id) || item.kind !== "video" && item.kind !== "audio" || !integer(item.durationSec, 86400) || typeof item.paused !== "boolean") continue;
+      const { id, kind, durationSec, paused } = item;
+      result.push({ id, kind, durationSec, paused });
+      seen.add(id);
+    }
+    return result;
+  }
+  function parseReply(data, request) {
+    if (data?.ns !== "domarchia" || data.v !== 1 || data.nonce !== request.nonce || data.type !== request.type + ":result" || typeof data.ok !== "boolean") return;
+    const list = request.type === "media:list";
+    if (!data.ok) {
+      if (!(list ? listErrors : rateErrors).includes(data.code)) return;
+      if (list ? !Array.isArray(data.items) || data.items.length : data.count !== 0) return;
+      return { ok: false, code: data.code };
+    }
+    if (list) {
+      const origin = httpOrigin(data.referrerOrigin);
+      return { ok: true, items: data.items, referrerOrigin: origin === data.referrerOrigin ? origin : "" };
+    }
+    if (validCounts(data)) return { ok: true, count: data.count, stale: data.stale };
+  }
+
+  // src/core/frame-agent.js
+  function startFrameAgent(win) {
+    if (typeof win.addEventListener !== "function" || typeof win.postMessage !== "function") return;
+    const index = createMediaIndex();
+    let lastList;
+    win.addEventListener("message", (event) => {
+      if (event.isTrusted === false || event.source !== win.top) return;
+      const data = event.data;
+      const verdict = validateRequest(data);
+      if (!verdict) return;
+      const port = event.ports?.[0];
+      if (!port && (!event.origin || event.origin === "null")) return;
+      const list = data.type === "media:list";
+      const reply = { ns: "domarchia", v: 1, type: data.type + ":result", nonce: data.nonce };
+      function fail(code) {
+        Object.assign(reply, { ok: false, code }, list ? { items: [], referrerOrigin: "" } : { count: 0 });
+      }
+      try {
+        if (verdict !== "ok") {
+          fail(verdict);
+        } else if (list) {
+          const { local } = index.scan(win.document);
+          const items = index.list(local).slice(0, 1e3).map(({ frame, ...item }) => item);
+          lastList = data.nonce;
+          Object.assign(reply, { ok: true, items, referrerOrigin: httpOrigin(win.document.referrer) });
+        } else if (data.listNonce && data.listNonce !== lastList) {
+          fail("stale");
+        } else {
+          const { local } = index.scan(win.document);
+          Object.assign(reply, { ok: true }, index.apply(local, data.rate, data.targets));
+        }
+      } catch {
+        fail("internal");
+      }
+      try {
+        if (port) port.postMessage(reply);
+        else event.source.postMessage(reply, event.origin);
+      } catch {
+      } finally {
+        port?.close();
+      }
+    });
+  }
+
+  // src/core/frame-collect.js
+  async function exchange(source, send2, timeoutMs, schedule) {
+    if (source.state) return { source, path: "none", state: source.state };
+    let channel, timer;
+    try {
+      const reply = await new Promise((resolve) => {
+        channel = send2(source, resolve);
+        if (!channel) return resolve({ state: "unsupported" });
+        timer = schedule(() => resolve({
+          state: channel.path === "source" ? "timeout" : "no-agent"
+        }), timeoutMs);
+      });
+      return { source, path: channel?.path ?? "none", reply, state: reply.state };
+    } catch {
+      return { source, path: "none", state: "unsupported" };
+    } finally {
+      if (schedule === setTimeout) clearTimeout(timer);
+      channel?.cancel?.();
+    }
+  }
+  var categories = {
+    "no-agent": "noAgents",
+    timeout: "timeouts",
+    navigating: "navigating",
+    unsupported: "unsupported",
+    rejected: "rejected",
+    unauthenticated: "unauthenticated"
+  };
+  async function aggregate(sources, send2, timeoutMs, schedule, list) {
+    const result = { rejected: [], noAgents: [], timeouts: [], unsupported: [], navigating: [] };
+    Object.assign(result, list ? { items: [] } : { acked: [], mediaCount: 0, stale: 0 });
+    if (!sources.length) return result;
+    const rows = await Promise.all([...new Set(sources)].map((source) => exchange(source, send2, timeoutMs, schedule)));
+    result.diagnostics = [];
+    result.unauthenticated = [];
+    for (const { source, path, reply, state } of rows) {
+      const diagnostic = { frame: source.frame, path, state: state ?? "ack" };
+      result.diagnostics.push(diagnostic);
+      if (state) {
+        result[categories[state]].push(source);
+      } else if (reply.ok !== true) {
+        diagnostic.code = reply.code;
+        if (!list && reply.code === "stale") {
+          diagnostic.state = "stale";
+          result.stale += source.targets?.length ?? 1;
+        } else {
+          diagnostic.state = "rejected";
+          result.rejected.push({ source, code: reply.code, count: 0 });
+        }
+      } else if (list) {
+        const items = cleanItems(reply.items);
+        if (!items) {
+          diagnostic.state = "rejected";
+          diagnostic.code = "bad-items";
+          result.rejected.push({ source, code: "bad-items" });
+          continue;
+        }
+        diagnostic.count = items.length;
+        for (const item of items) result.items.push({ ...item, source, referrerOrigin: reply.referrerOrigin });
+      } else if (!validCounts(reply) || source.targets && reply.count + reply.stale > source.targets.length) {
+        diagnostic.state = "rejected";
+        diagnostic.code = "bad-count";
+        result.rejected.push({ source, code: "bad-count", count: 0 });
+      } else {
+        diagnostic.count = reply.count;
+        diagnostic.stale = reply.stale;
+        result.acked.push(source);
+        result.mediaCount += reply.count;
+        result.stale += reply.stale;
+      }
+    }
+    return result;
+  }
+  function collect(sources, send2, timeoutMs = 800, schedule = setTimeout) {
+    return aggregate(sources, send2, timeoutMs, schedule, false);
+  }
+  function collectList(sources, send2, timeoutMs = 800, schedule = setTimeout) {
+    return aggregate(sources, send2, timeoutMs, schedule, true);
+  }
+
+  // src/core/frames.js
+  function nextNonce() {
+    const bytes = crypto.getRandomValues(new Uint8Array(16));
+    return Array.from(bytes, (byte) => byte.toString(16).padStart(2, "0")).join("");
+  }
+  function verifiedSource() {
+    if (typeof GM_info === "undefined") return false;
+    const versions = { Tampermonkey: "5.5.0", Violentmonkey: "2.50.0", ScriptCat: "1.5.2" };
+    return typeof GM_info.version === "string" && versions[GM_info.scriptHandler] === GM_info.version;
+  }
+  function send(win, frame, request, receive, allowSource = verifiedSource) {
+    if (!frame || win.location.origin === "null") return;
+    function accept(event) {
+      const reply = parseReply(event.data, request);
+      if (reply) receive(reply);
+    }
+    let channel;
+    try {
+      channel = new MessageChannel();
+      channel.port1.onmessage = accept;
+      frame.postMessage(request, "*", [channel.port2]);
+      return { path: "port", cancel: () => channel.port1.close() };
+    } catch {
+      channel?.port1.close();
+      channel?.port2.close();
+      if (!allowSource()) return;
+    }
+    function onMessage(event) {
+      if (event.source === frame && event.isTrusted !== false) accept(event);
+    }
+    const cancel = () => win.removeEventListener("message", onMessage);
+    win.addEventListener("message", onMessage);
+    try {
+      frame.postMessage(request, "*");
+      return { path: "source", cancel };
+    } catch {
+      cancel();
+    }
+  }
+  function referrerHints(patterns) {
+    const origins = /* @__PURE__ */ new Set();
+    for (const pattern of patterns) {
+      const origin = httpOrigin(pattern);
+      if (origin && (pattern === origin || pattern === origin + "/")) origins.add(origin);
+    }
+    return (origin) => origins.has(origin) ? "blacklist-referrer" : void 0;
+  }
+  function describe(message, rows, stale = 0) {
+    if (stale) message += "；" + stale + " 个目标已失效，请刷新媒体列表";
+    if (!rows?.length) return message;
+    const count = (state) => rows.filter((row) => row.state === state).length;
+    const paths = (path) => rows.filter((row) => row.path === path).length;
+    const ok = count("ack"), errors = count("rejected") + count("stale");
+    message += `；跨源 frame ${ok + errors} 个已响应（${ok} 成功 / ${errors} 错误），${count("timeout") + count("no-agent")} 个未响应，${count("unauthenticated")} 个无法校验`;
+    if (count("navigating")) message += `，${count("navigating")} 个导航中`;
+    return message + `；路径：端口 ${paths("port")} / 回退 ${paths("source")} / 不可用 ${paths("none")}`;
+  }
+  function createTopSession(blacklist, win = window) {
+    const index = createMediaIndex();
+    const hint = referrerHints(blacklist);
+    function request(type, rate2) {
+      return (source, receive) => {
+        const nonce = nextNonce();
+        const packet = { ns: "domarchia", v: 1, type, nonce };
+        if (type === "media:list") source.listNonce = nonce;
+        else {
+          packet.rate = rate2;
+          if (source.targets) {
+            packet.targets = source.targets;
+            packet.listNonce = source.listNonce;
+          }
+        }
+        return send(win, source.win, packet, receive);
+      };
+    }
+    async function list() {
+      const { local, remote } = index.scan(win.document);
+      const items = index.list(local);
+      const replies = await collectList(remote, request("media:list"));
+      for (const { source, referrerOrigin, ...item } of replies.items) {
+        items.push({ ...item, frame: source.frame, listNonce: source.listNonce, hint: hint(referrerOrigin) });
+      }
+      items.sort((a, b) => a.frame - b.frame);
+      const message = describe("找到 " + items.length + " 个媒体元素", replies.diagnostics);
+      return { type: "media:list", items, message, diagnostics: replies.diagnostics ?? [] };
+    }
+    async function rate(value, targets) {
+      if (!validRate(value)) throw new Error("倍速参数无效");
+      const { local, remote } = index.scan(win.document);
+      const groups = /* @__PURE__ */ new Map();
+      for (const item of targets ?? []) {
+        if (!groups.has(item.frame)) groups.set(item.frame, []);
+        groups.get(item.frame).push(item);
+      }
+      const contacts = [];
+      for (const source of remote) {
+        if (targets) {
+          const selected = groups.get(source.frame);
+          if (!selected?.[0].listNonce || source.state) continue;
+          if (selected.length > 100) throw new Error("每个跨源 iframe 最多选择 100 项");
+          source.targets = selected.map((item) => item.id);
+          source.listNonce = selected[0].listNonce;
+          groups.delete(source.frame);
+        }
+        contacts.push(source);
+      }
+      let count = 0, stale = 0;
+      for (const group of local) {
+        const selected = groups.get(group.frame);
+        if (targets && (!selected || selected[0].listNonce)) continue;
+        const changes = index.apply([group], value, selected?.map((item) => item.id));
+        count += changes.count;
+        stale += changes.stale;
+        groups.delete(group.frame);
+      }
+      for (const missing of groups.values()) stale += missing.length;
+      const replies = await collect(contacts, request("media:rate", value));
+      count += replies.mediaCount;
+      stale += replies.stale;
+      const message = describe("已调整 " + count + " 个媒体元素", replies.diagnostics, stale);
+      return { type: "media:rate", message, count, stale, diagnostics: replies.diagnostics ?? [] };
+    }
+    return { frames: { list, rate }, targets: void 0 };
+  }
+
   // src/main.js
   async function start(definitions2 = definitions) {
-    if (window.top !== window.self) return;
+    if (window.top !== window.self) return startFrameAgent(window);
     const store = configStore(definitions2);
     const config = await store.load();
     const registry = createRegistry(definitions2, config);
     if (isBlocked(location.href, config.blacklist)) return;
-    mountPanel(registry, store);
+    mountPanel(registry, store, createTopSession(config.blacklist));
     return registry;
   }
   start().catch((error) => console.error("DOMARCHIA 启动失败", error));

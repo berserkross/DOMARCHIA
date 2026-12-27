@@ -1,0 +1,144 @@
+import { createMediaIndex } from "./media.js";
+import { httpOrigin, parseReply, validRate } from "./media-protocol.js";
+import { collect, collectList } from "./frame-collect.js";
+
+export { collect, collectList };
+
+export function nextNonce() {
+  const bytes = crypto.getRandomValues(new Uint8Array(16));
+  return Array.from(bytes, byte => byte.toString(16).padStart(2, "0")).join("");
+}
+
+// ADR 0007, step 0. No source fallback for an unknown manager or version.
+function verifiedSource() {
+  if (typeof GM_info === "undefined") return false;
+  const versions = { Tampermonkey: "5.5.0", Violentmonkey: "2.50.0", ScriptCat: "1.5.2" };
+  return typeof GM_info.version === "string" && versions[GM_info.scriptHandler] === GM_info.version;
+}
+
+export function send(win, frame, request, receive, allowSource = verifiedSource) {
+  if (!frame || win.location.origin === "null") return;
+  function accept(event) {
+    const reply = parseReply(event.data, request);
+    if (reply) receive(reply);
+  }
+
+  // An isolated port captures the frame + nonce for this request only.
+  let channel;
+  try {
+    channel = new MessageChannel();
+    channel.port1.onmessage = accept;
+    frame.postMessage(request, "*", [channel.port2]);
+    return { path: "port", cancel: () => channel.port1.close() };
+  } catch {
+    channel?.port1.close();
+    channel?.port2.close();
+    if (!allowSource()) return;
+  }
+
+  function onMessage(event) {
+    if (event.source === frame && event.isTrusted !== false) accept(event);
+  }
+  const cancel = () => win.removeEventListener("message", onMessage);
+  win.addEventListener("message", onMessage);
+  try {
+    frame.postMessage(request, "*");
+    return { path: "source", cancel };
+  } catch { cancel(); }
+}
+
+export function referrerHints(patterns) {
+  const origins = new Set();
+  for (const pattern of patterns) {
+    const origin = httpOrigin(pattern);
+    if (origin && (pattern === origin || pattern === origin + "/")) origins.add(origin);
+  }
+  return origin => origins.has(origin) ? "blacklist-referrer" : undefined;
+}
+
+function describe(message, rows, stale = 0) {
+  if (stale) message += "；" + stale + " 个目标已失效，请刷新媒体列表";
+  if (!rows?.length) return message;
+  const count = state => rows.filter(row => row.state === state).length;
+  const paths = path => rows.filter(row => row.path === path).length;
+  const ok = count("ack"), errors = count("rejected") + count("stale");
+  message += `；跨源 frame ${ok + errors} 个已响应（${ok} 成功 / ${errors} 错误），` +
+    `${count("timeout") + count("no-agent")} 个未响应，${count("unauthenticated")} 个无法校验`;
+  if (count("navigating")) message += `，${count("navigating")} 个导航中`;
+  return message + `；路径：端口 ${paths("port")} / 回退 ${paths("source")} / 不可用 ${paths("none")}`;
+}
+
+export function createTopSession(blacklist, win = window) {
+  const index = createMediaIndex();
+  const hint = referrerHints(blacklist);
+
+  function request(type, rate) {
+    return (source, receive) => {
+      const nonce = nextNonce();
+      const packet = { ns: "domarchia", v: 1, type, nonce };
+      if (type === "media:list") source.listNonce = nonce;
+      else {
+        packet.rate = rate;
+        if (source.targets) {
+          packet.targets = source.targets;
+          packet.listNonce = source.listNonce;
+        }
+      }
+      return send(win, source.win, packet, receive);
+    };
+  }
+
+  async function list() {
+    const { local, remote } = index.scan(win.document);
+    const items = index.list(local);
+    const replies = await collectList(remote, request("media:list"));
+    for (const { source, referrerOrigin, ...item } of replies.items) {
+      items.push({ ...item, frame: source.frame, listNonce: source.listNonce, hint: hint(referrerOrigin) });
+    }
+    items.sort((a, b) => a.frame - b.frame);
+    const message = describe("找到 " + items.length + " 个媒体元素", replies.diagnostics);
+    return { type: "media:list", items, message, diagnostics: replies.diagnostics ?? [] };
+  }
+
+  async function rate(value, targets) {
+    if (!validRate(value)) throw new Error("倍速参数无效");
+    const { local, remote } = index.scan(win.document);
+    const groups = new Map();
+    for (const item of targets ?? []) {
+      if (!groups.has(item.frame)) groups.set(item.frame, []);
+      groups.get(item.frame).push(item);
+    }
+
+    // Validate every selection before making even a local write. A frame
+    // changing from local to remote (or vice versa) invalidates old IDs.
+    const contacts = [];
+    for (const source of remote) {
+      if (targets) {
+        const selected = groups.get(source.frame);
+        if (!selected?.[0].listNonce || source.state) continue;
+        if (selected.length > 100) throw new Error("每个跨源 iframe 最多选择 100 项");
+        source.targets = selected.map(item => item.id);
+        source.listNonce = selected[0].listNonce;
+        groups.delete(source.frame);
+      }
+      contacts.push(source);
+    }
+    let count = 0, stale = 0;
+    for (const group of local) {
+      const selected = groups.get(group.frame);
+      if (targets && (!selected || selected[0].listNonce)) continue;
+      const changes = index.apply([group], value, selected?.map(item => item.id));
+      count += changes.count;
+      stale += changes.stale;
+      groups.delete(group.frame);
+    }
+    for (const missing of groups.values()) stale += missing.length;
+    const replies = await collect(contacts, request("media:rate", value));
+    count += replies.mediaCount;
+    stale += replies.stale;
+    const message = describe("已调整 " + count + " 个媒体元素", replies.diagnostics, stale);
+    return { type: "media:rate", message, count, stale, diagnostics: replies.diagnostics ?? [] };
+  }
+
+  return { frames: { list, rate }, targets: undefined };
+}

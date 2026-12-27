@@ -44,7 +44,8 @@ export function parseLine(text, world) {
   return line.trim();
 }
 
-export async function execute(request, registry, args, host, confirm, runners = { sandbox: runSandbox, page: runPage }) {
+export async function execute(request, registry, args, host, confirm,
+    runners = { sandbox: runSandbox, page: runPage }, context) {
   const command = typeof request === "string" ? registry.get(request) : request;
   if (!command?.enabled) throw new Error("命令不存在或已停用。手输 JS 请使用 eval: 前缀。");
   const action = command.kind === "action" ? registry.get(command.actionId) : command;
@@ -62,5 +63,5 @@ export async function execute(request, registry, args, host, confirm, runners = 
     if (!rule.validate(value)) throw new Error(rule.label + "参数无效");
     values[key] = value;
   }
-  return action.handler(values, host);
+  return action.handler(values, host, context);
 }

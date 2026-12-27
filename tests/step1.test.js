@@ -52,18 +52,28 @@ test("现代 GM 写入、删除、复制不传回调", async () => {
 
 test("正式产物在子 frame 跳过存储，顶层支持两种读取接口", async () => {
   const code = await readFile(new URL("../dist/domarchia.user.js", import.meta.url), "utf8");
-  for (const mode of ["frame", "legacy", "modern"]) {
-    let reads = 0;
+  for (const mode of ["frame", "stub", "legacy", "modern"]) {
+    let reads = 0, nonces = 0;
     const errors = [];
+    const listeners = [];
     const self = {};
     const getValue = (_key, fallback) => { reads++; return fallback; };
+    const frame = mode === "frame" || mode === "stub";
+    const window = { self, top: frame ? {} : self };
+    if (mode !== "stub") Object.assign(window, {
+      postMessage() { throw new Error("unexpected message"); },
+      addEventListener(type) { listeners.push(type); }
+    });
     vm.runInNewContext(code, {
-      window: { self, top: mode === "frame" ? {} : self }, location: { href: "https://mail.google.com/" },
+      window, location: { href: "https://mail.google.com/" },
+      crypto: { getRandomValues(bytes) { nonces++; return bytes; } },
       URL, console: { error: (...args) => errors.push(args) },
       ...(mode === "legacy" ? { GM_getValue: getValue } : { GM: { getValue } })
     });
     await new Promise(resolve => setImmediate(resolve));
-    assert.equal(reads, mode === "frame" ? 0 : 1);
+    assert.equal(reads, frame ? 0 : 1);
+    assert.equal(nonces, 0);
+    assert.deepEqual(listeners, mode === "frame" ? ["message"] : []);
     assert.deepEqual(errors, []);
   }
 });

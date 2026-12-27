@@ -3,14 +3,16 @@ import { configStore } from "./core/config.js";
 import { definitions as builtins } from "./commands/builtin.js";
 import { mountPanel } from "./ui/panel.js";
 import { createRegistry } from "./core/registry.js";
+import { startFrameAgent } from "./core/frame-agent.js";
+import { createTopSession } from "./core/frames.js";
 
 export async function start(definitions = builtins) {
-  if (window.top !== window.self) return;
+  if (window.top !== window.self) return startFrameAgent(window);
   const store = configStore(definitions);
   const config = await store.load();
   const registry = createRegistry(definitions, config);
   if (isBlocked(location.href, config.blacklist)) return;
-  mountPanel(registry, store);
+  mountPanel(registry, store, createTopSession(config.blacklist));
   return registry;
 }
 

@@ -5,7 +5,6 @@
 // @description  桌面网页控制台
 // @license      Apache-2.0
 // @match        *://*/*
-// @noframes
 // @sandbox      DOM
 // @inject-into  content
 // @run-at       document-end

@@ -1,8 +1,9 @@
 import { pick } from "./picker.js";
 import { execute, parseLine } from "../core/execute.js";
 import { chooseWorld, showSettings } from "./settings.js";
+import { mediaView } from "./media.js";
 
-export function mountPanel(registry, store) {
+export function mountPanel(registry, store, session) {
   const host = document.body.appendChild(document.createElement("div"));
   const root = host.attachShadow({ mode: "closed" });
   root.innerHTML = `<style>
@@ -16,10 +17,26 @@ export function mountPanel(registry, store) {
     .row input{width:70px} #search{width:100%} #box{position:fixed;outline:2px solid #007969;pointer-events:none;z-index:2147483647}
     textarea,pre{display:block;width:100%;min-height:5em;white-space:pre-wrap;overflow-wrap:anywhere;font:14px monospace}
     pre{max-height:40vh;overflow:auto} #editor label{display:block;margin:8px 0} output{white-space:pre-wrap;overflow-wrap:anywhere}
+    #media{font:14px/1.5 system-ui;color:#162a30;border-top:1px solid #d2dedb;padding:8px 0}
+    #media-scope{font-weight:600;flex:1} #media-clear:disabled{opacity:.56;cursor:default}
+    #media-targets,#media-paths{max-height:21vh;overflow:auto;overscroll-behavior:contain}
+    #media fieldset{margin:4px 0 8px;padding:4px 8px;border:1px solid #b8c9c6;border-radius:6px}
+    #media legend{color:#135d59;font-weight:600} #media label{display:flex;align-items:center;gap:6px;cursor:pointer;padding:4px}
+    #media input{accent-color:#135d59;width:16px;height:16px} #media label:has(:checked){background:#e2f4ef}
+    #media .hint{display:block;background:#fff1ca;color:#744200;padding:3px 6px;border-radius:4px}
+    #media-paths{max-height:12vh;font-size:13px;color:#425859} #media-paths div:not([data-state="ack"]){color:#914813}
+    output{display:block;font:14px/1.5 system-ui;color:#162a30}
   </style><button id="orb" aria-label="打开 DOMARCHIA">域</button><div hidden id="box"></div>
   <button hidden id="cancel">取消选取</button><dialog aria-label="DOMARCHIA"><header><strong>DOMARCHIA</strong>
   <button id="close">关闭</button></header><input id="search" aria-label="搜索命令" placeholder="搜索命令">
-  <div id="results"></div><footer><button id="pick">选取元素</button><button id="manage">管理按钮</button>
+  <div id="results"></div>
+  <section id="media" hidden aria-label="媒体控制">
+    <div id="media-selection" hidden><header><span id="media-scope" aria-live="polite"></span>
+      <button id="media-clear">清空选择</button></header>
+      <div id="media-targets"></div></div>
+    <div id="media-paths" aria-label="最近一次跨源请求"></div>
+  </section>
+  <footer><button id="pick">选取元素</button><button id="manage">管理按钮</button>
   <button id="terminal">命令行</button><button id="settings">配置</button></footer>
   <section id="editor" hidden></section><output role="status"></output></dialog>
   <template><dialog id="confirm" aria-label="危险操作确认"><strong>⚠ 危险操作</strong><p></p>
@@ -51,8 +68,26 @@ export function mountPanel(registry, store) {
       box.addEventListener("close", () => finish(false), { once: true });
     });
   }
+  const renderMedia = mediaView(root, session, node);
   async function run(request, args) {
-    status(await execute(request, registry, args, host, confirmRun));
+    const command = registry.get(request);
+    const id = command?.actionId ?? command?.id;
+    const media = id === "media:list" || id === "media:rate";
+    const area = q("#media");
+    if (media && area.inert) return;
+    if (media) {
+      area.inert = true;
+      status("正在检查媒体…");
+    }
+    try {
+      const result = await execute(request, registry, args, host, confirmRun, undefined, session);
+      if (media && result?.type === id) {
+        renderMedia(result);
+        status(result.message);
+      } else status(result);
+    } finally {
+      if (media) area.inert = false;
+    }
   }
   function node(parent, tag, text) {
     const item = parent.appendChild(document.createElement(tag));
