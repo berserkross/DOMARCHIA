@@ -67,6 +67,9 @@ python -B scripts/qa-step4.py --no-agent --evidence
 ```
 
 每条命令核对五组管理器的版本和新配置、两份产物与验收套件的 SHA-256、用例、迁移方向及双装提示。标准版核对执行环境探针，无代理版核对发包计数、网页消息送达与零响应。复核 `results.json`、`noagent/results.json` 和截图后再归档。
+
+[桌面界面检查](../scripts/qa_console.py)在测试窗口内切换宽度，结束后恢复原尺寸。每组核对 10 项操作和宽窄两个实测视口。另在媒体测试页记录播放器区和诊断区的内层溢出量与可用空间。截图仅可取自回环测试页。更新前后保留同一管理器和同一脚本安装入口，用新页面上的标记识别版本，另查旧页是否仍显示原界面。
+
 - 资产版本冻结在 `scripts/qa-assets.lock.json`（Firefox 163.0a1 build 20261202095609、geckodriver 0.36.0、Tampermonkey 5.5.0、Violentmonkey 2.50.0、ScriptCat 1.5.2），每项带 sha256。重建：`python scripts/fetch-qa-assets.py`；只校验：`python scripts/fetch-qa-assets.py --verify`。不要用 latest，浏览器升级会让 `about:addons` 的 DOM 变。
 - Node 基线 22（见 `.nvmrc`），与 CI 一致；本机 24 也能跑，但以 22 为准。
 
@@ -114,4 +117,4 @@ python -B scripts/qa-step4.py --no-agent --evidence
 
 1. `README.md`（用户视角：安装、排障、限制）
 2. `ADR/`（为什么这样设计，被否的方案是什么）
-3. [v0.6.0 验收记录](../artifacts/20261228-v06/验收记录.md)（双页编辑与执行、两版实测、原地升级、撤销与复现）
+3. [v0.7.0 验收记录](../artifacts/20261228-v07/验收记录.md)（桌面界面与宽窄窗口、两版回归、原地更新、撤销与复现）
