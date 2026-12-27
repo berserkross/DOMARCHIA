@@ -12,7 +12,7 @@ export async function start(definitions = builtins) {
   const config = await store.load();
   const registry = createRegistry(definitions, config);
   if (isBlocked(location.href, config.blacklist)) return;
-  mountPanel(registry, store, createTopSession(config.blacklist));
+  mountPanel(registry, store, createTopSession(config.blacklist, window, config.mediaScope));
   return registry;
 }
 

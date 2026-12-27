@@ -1,17 +1,19 @@
+import { httpOrigin } from "./media-protocol.js";
+
 // Walk only documents directly readable from this world. Cross-origin leaves
 // are contacts for the top session, never forwarding hops for an agent.
-export function createMediaIndex() {
+export function createMediaIndex(policy = { mode: "all" }) {
   const frameIds = new WeakMap();
   const mediaIds = new WeakMap();
   let nextFrame = 0, nextMedia = 0;
 
   function scan(root) {
     const local = [], remote = [], visited = new Set();
-    function visit(doc, frame, depth) {
+    function visit(doc, frame, depth, parentOrigin) {
       if (visited.has(doc)) return;
       visited.add(doc);
       local.push({ frame, doc, elements: Array.from(doc.querySelectorAll("video,audio")) });
-      if (depth >= 8) return;
+      if (depth >= 8 || policy.mode === "top") return;
       for (const child of doc.querySelectorAll("iframe")) {
         if (!frameIds.has(child)) frameIds.set(child, ++nextFrame);
         const id = frameIds.get(child);
@@ -25,7 +27,15 @@ export function createMediaIndex() {
         try { win = child.contentWindow; } catch { /* detached */ }
         try { nested = child.contentDocument; } catch { /* cross-origin */ }
         if (!nested) {
-          remote.push({ frame: id, win, state: win ? undefined : "unsupported" });
+          const source = { frame: id, win, state: win ? undefined : "unsupported" };
+          if (win && policy.mode === "filter") {
+            const opaque = child.hasAttribute?.("sandbox") && !child.sandbox.contains("allow-same-origin");
+            const origin = opaque ? "" : httpOrigin(child.src);
+            if (!origin) source.state = "unverified";
+            else if (policy.excludes(origin)) source.state = "excluded";
+            else source.targetOrigin = origin;
+          }
+          remote.push(source);
           continue;
         }
         if (nested.URL === "about:blank" &&
@@ -33,10 +43,18 @@ export function createMediaIndex() {
           remote.push({ frame: id, state: "navigating" });
           continue;
         }
-        visit(nested, id, depth + 1);
+        let origin;
+        if (policy.mode === "filter") {
+          origin = /^(about:blank|about:srcdoc)([?#]|$)/.test(nested.URL) ? parentOrigin : httpOrigin(nested.URL);
+          if (!origin || policy.excludes(origin)) {
+            remote.push({ frame: id, state: origin ? "excluded" : "unverified" });
+            continue;
+          }
+        }
+        visit(nested, id, depth + 1, origin);
       }
     }
-    visit(root, 0, 0);
+    visit(root, 0, 0, policy.mode === "filter" ? httpOrigin(root.URL) : undefined);
     return { local, remote };
   }
 

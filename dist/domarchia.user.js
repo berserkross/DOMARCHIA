@@ -40,6 +40,45 @@
     });
   }
 
+  // src/core/media-scope.js
+  function parseRule(value) {
+    if (typeof value !== "string") return;
+    const input = value.trim();
+    if (!input || /[\s*@?#\\%]/.test(input)) return;
+    const full = /^https?:\/\/[^/]+\/?$/i.test(input);
+    if (full ? /:\/?$/.test(input) : /[:/]/.test(input)) return;
+    try {
+      const url = new URL(full ? input : "https://" + input);
+      const hostname = url.hostname.replace(/\.$/, "");
+      if (!hostname || hostname.split(".").includes("")) return;
+      if (full) return { origin: url.origin };
+      return { hostname };
+    } catch {
+    }
+  }
+  function validateMediaScope(scope) {
+    if (scope === void 0) return;
+    if (!scope || typeof scope !== "object" || Array.isArray(scope) || Object.keys(scope).some((key) => key !== "mode" && key !== "exclude") || !["all", "filter", "top"].includes(scope.mode) || !Array.isArray(scope.exclude)) {
+      throw new TypeError("媒体范围设置无效");
+    }
+    for (const [i, value] of scope.exclude.entries()) {
+      if (!parseRule(value)) throw new TypeError("iframe 排除项第 " + (i + 1) + " 条应为域名或完整来源");
+    }
+  }
+  function mediaPolicy(blacklist, scope) {
+    validateMediaScope(scope);
+    const mode = scope?.mode ?? "all";
+    if (mode !== "filter") return { mode };
+    const rules = [...blacklist, ...scope.exclude].map(parseRule).filter(Boolean);
+    return {
+      mode,
+      excludes(origin) {
+        const hostname = new URL(origin).hostname.replace(/\.$/, "");
+        return rules.some((rule) => rule.origin ? rule.origin === origin : hostname === rule.hostname || hostname.endsWith("." + rule.hostname));
+      }
+    };
+  }
+
   // src/core/registry.js
   function requireValue(condition, message) {
     if (!condition) throw new TypeError(message);
@@ -56,7 +95,8 @@
   var display = ["name", "group", "icon", "enabled"];
   var validId = (value) => typeof value === "string" && /^[\w-]+:[\w-]+$/.test(value);
   function createRegistry(definitions2, config) {
-    fields(config, ["schemaVersion", "commands", "blacklist"]);
+    fields(config, ["schemaVersion", "commands", "blacklist", "mediaScope"]);
+    validateMediaScope(config.mediaScope);
     requireValue(config.schemaVersion === 1 && Array.isArray(config.commands), "备份格式无效");
     requireValue(Array.isArray(config.blacklist) && config.blacklist.every(
       (value) => typeof value === "string" && value.trim().length > 0
@@ -162,22 +202,80 @@
         });
       },
       blacklist: (patterns) => update((config) => ({ ...config, blacklist: patterns })),
+      mediaScope: (scope) => update((config) => ({ ...config, mediaScope: scope })),
       restore: (text) => update(() => JSON.parse(text))
     };
   }
 
+  // src/core/media-protocol.js
+  var validNonce = (value) => typeof value === "string" && /^[0-9a-f]{32}$/.test(value);
+  var validId2 = (value) => typeof value === "string" && /^m\d{1,6}$/.test(value);
+  var integer = (value, max) => Number.isInteger(value) && value >= 0 && value <= max;
+  var listErrors = ["unsupported", "internal", "identity"];
+  var rateErrors = [...listErrors, "stale", "bad-targets"];
+  var validRate = (rate) => Number.isFinite(rate) && rate >= 0.25 && rate <= 4;
+  var validCounts = ({ count, stale }) => integer(count, 1e4) && integer(stale, 1e4) && count + stale <= 1e4;
+  function validateRequest(data) {
+    if (data?.ns !== "domarchia" || data.v !== 1 || !validNonce(data.nonce)) return;
+    if (data.type === "media:list") {
+      if ("rate" in data || "targets" in data || "listNonce" in data) return;
+    } else if (data.type === "media:rate") {
+      if (!validRate(data.rate)) return;
+      if ("listNonce" in data && (!validNonce(data.listNonce) || !("targets" in data))) return;
+      if ("targets" in data) {
+        if (!Array.isArray(data.targets) || data.targets.length > 100) return "bad-targets";
+        for (const id of data.targets) if (!validId2(id)) return "bad-targets";
+      }
+    } else return;
+    return "ok";
+  }
+  function httpOrigin(value) {
+    if (typeof value !== "string") return "";
+    try {
+      const url = new URL(value);
+      if (url.protocol === "http:" || url.protocol === "https:") return url.origin;
+    } catch {
+    }
+    return "";
+  }
+  function cleanItems(items) {
+    if (!Array.isArray(items) || items.length > 1e3) return null;
+    const result = [], seen = /* @__PURE__ */ new Set();
+    for (const item of items) {
+      if (!validId2(item?.id) || seen.has(item.id) || item.kind !== "video" && item.kind !== "audio" || !integer(item.durationSec, 86400) || typeof item.paused !== "boolean") continue;
+      const { id, kind, durationSec, paused } = item;
+      result.push({ id, kind, durationSec, paused });
+      seen.add(id);
+    }
+    return result;
+  }
+  function parseReply(data, request) {
+    if (data?.ns !== "domarchia" || data.v !== 1 || data.nonce !== request.nonce || data.type !== request.type + ":result" || typeof data.ok !== "boolean") return;
+    const list = request.type === "media:list";
+    if (!data.ok) {
+      if (!(list ? listErrors : rateErrors).includes(data.code)) return;
+      if (list ? !Array.isArray(data.items) || data.items.length : data.count !== 0) return;
+      return { ok: false, code: data.code };
+    }
+    if (list) {
+      const origin = httpOrigin(data.referrerOrigin);
+      return { ok: true, items: data.items, referrerOrigin: origin === data.referrerOrigin ? origin : "" };
+    }
+    if (validCounts(data)) return { ok: true, count: data.count, stale: data.stale };
+  }
+
   // src/core/media.js
-  function createMediaIndex() {
+  function createMediaIndex(policy = { mode: "all" }) {
     const frameIds = /* @__PURE__ */ new WeakMap();
     const mediaIds = /* @__PURE__ */ new WeakMap();
     let nextFrame = 0, nextMedia = 0;
     function scan(root) {
       const local = [], remote = [], visited = /* @__PURE__ */ new Set();
-      function visit(doc, frame, depth) {
+      function visit(doc, frame, depth, parentOrigin) {
         if (visited.has(doc)) return;
         visited.add(doc);
         local.push({ frame, doc, elements: Array.from(doc.querySelectorAll("video,audio")) });
-        if (depth >= 8) return;
+        if (depth >= 8 || policy.mode === "top") return;
         for (const child of doc.querySelectorAll("iframe")) {
           if (!frameIds.has(child)) frameIds.set(child, ++nextFrame);
           const id = frameIds.get(child);
@@ -195,17 +293,33 @@
           } catch {
           }
           if (!nested) {
-            remote.push({ frame: id, win, state: win ? void 0 : "unsupported" });
+            const source = { frame: id, win, state: win ? void 0 : "unsupported" };
+            if (win && policy.mode === "filter") {
+              const opaque = child.hasAttribute?.("sandbox") && !child.sandbox.contains("allow-same-origin");
+              const origin2 = opaque ? "" : httpOrigin(child.src);
+              if (!origin2) source.state = "unverified";
+              else if (policy.excludes(origin2)) source.state = "excluded";
+              else source.targetOrigin = origin2;
+            }
+            remote.push(source);
             continue;
           }
           if (nested.URL === "about:blank" && (child.hasAttribute("srcdoc") || child.src && child.src !== "about:blank")) {
             remote.push({ frame: id, state: "navigating" });
             continue;
           }
-          visit(nested, id, depth + 1);
+          let origin;
+          if (policy.mode === "filter") {
+            origin = /^(about:blank|about:srcdoc)([?#]|$)/.test(nested.URL) ? parentOrigin : httpOrigin(nested.URL);
+            if (!origin || policy.excludes(origin)) {
+              remote.push({ frame: id, state: origin ? "excluded" : "unverified" });
+              continue;
+            }
+          }
+          visit(nested, id, depth + 1, origin);
         }
       }
-      visit(root, 0, 0);
+      visit(root, 0, 0, policy.mode === "filter" ? httpOrigin(root.URL) : void 0);
       return { local, remote };
     }
     function list(groups) {
@@ -460,7 +574,56 @@ ${source}
       refresh(await store.blacklist(patterns.value.split(/\r?\n/).map((s) => s.trim()).filter(Boolean)));
       status("黑名单已保存，页面下次加载时生效");
     });
+    const media = node(section, "fieldset");
+    node(media, "legend", "控制台的媒体范围");
+    const mode = node(media, "select");
+    mode.id = "scope-mode";
+    mode.setAttribute("aria-label", "媒体范围");
+    for (const [key, label] of [["all", "全部可达媒体"], ["filter", "跳过指定 iframe"], ["top", "仅顶层媒体"]]) {
+      node(mode, "option", label).value = key;
+    }
+    const exclusions = node(media, "div");
+    const excluded = node(node(exclusions, "label", "额外跳过的 iframe（每行一个域名或来源）"), "textarea");
+    excluded.id = "scope-exclude";
+    excluded.placeholder = "example.org\nhttps://media.example.com:8443";
+    excluded.spellcheck = false;
+    node(exclusions, "small", "还会跳过启动黑名单中的域名和完整来源。域名包含子域，来源精确到端口。不支持路径和通配符。无法确认来源时跳过。");
+    const feedback = node(media, "div");
+    feedback.id = "scope-feedback";
+    feedback.setAttribute("role", "status");
+    let savedRules;
+    function showRules() {
+      exclusions.hidden = mode.value !== "filter";
+      feedback.textContent = "";
+    }
+    mode.onchange = showRules;
+    excluded.oninput = () => {
+      feedback.textContent = "";
+    };
+    function populateScope(scope) {
+      mode.value = scope?.mode ?? "all";
+      savedRules = scope?.exclude ?? [];
+      excluded.value = savedRules.join("\n");
+      showRules();
+    }
+    populateScope(config.mediaScope);
+    node(media, "small", "只限制控制台的操作。网页仍可主动调用已注入的代理。");
+    button(media, "保存媒体范围", async () => {
+      const exclude = exclusions.hidden ? savedRules : excluded.value.split(/\r?\n/).map((s) => s.trim()).filter(Boolean);
+      try {
+        refresh(await store.mediaScope({ mode: mode.value, exclude }));
+        savedRules = exclude;
+        if (exclusions.hidden) excluded.value = savedRules.join("\n");
+        feedback.textContent = "媒体范围已保存，页面下次加载时生效";
+        feedback.dataset.state = "saved";
+      } catch (error) {
+        feedback.textContent = error.message;
+        feedback.dataset.state = "error";
+      }
+    });
+    media.append(feedback);
     const backup = node(node(section, "label", "完整备份 JSON"), "textarea");
+    backup.id = "backup-json";
     backup.spellcheck = false;
     button(section, "导出 JSON 文件", async () => {
       backup.value = JSON.stringify(await store.load(), null, 2);
@@ -489,8 +652,10 @@ ${source}
     button(section, "用以上 JSON 替换全部配置", async () => {
       const text = backup.value;
       refresh(await store.restore(text));
-      patterns.value = JSON.parse(text).blacklist.join("\n");
-      status("完整配置已恢复，黑名单在下次加载时生效");
+      const restored = JSON.parse(text);
+      patterns.value = restored.blacklist.join("\n");
+      populateScope(restored.mediaScope);
+      status("完整配置已恢复，黑名单和媒体范围在下次加载时生效");
     });
   }
 
@@ -503,7 +668,9 @@ ${source}
     unsupported: "不可用",
     navigating: "导航中",
     unauthenticated: "无法校验",
-    stale: "目标已失效"
+    stale: "目标已失效",
+    excluded: "按规则跳过",
+    unverified: "来源未确认"
   };
   function duration(seconds) {
     if (!seconds) return "时长未知";
@@ -526,7 +693,8 @@ ${source}
     function updateScope() {
       session.targets = selected.size ? [...selected] : void 0;
       clear.disabled = !selected.size;
-      scope.textContent = selected.size ? "仅调整已选 " + selected.size + " 项" : "未勾选，将调整全部媒体";
+      const range = { all: "全部媒体", filter: "过滤后可达的媒体", top: "顶层媒体" };
+      scope.textContent = selected.size ? "仅调整已选 " + selected.size + " 项" : "未勾选，将调整" + range[session.mode];
     }
     clear.onclick = () => {
       for (const box of targets.querySelectorAll("input")) box.checked = false;
@@ -607,6 +775,12 @@ ${source}
     #media-actions .rate{flex-grow:2} #media-actions .rate button{background:#135d59;color:white;border-color:#135d59}
     #media-actions .rate button:hover{background:#0b4744} #media-actions button{overflow-wrap:anywhere}
     #results output{background:#eaf5f1;color:#184c48;padding:7px 10px;border-radius:6px}
+    #media-mode{display:block;color:#135d59;font:600 13px/1.5 system-ui;margin-top:6px}
+    #editor fieldset{min-width:0;margin:12px 0;border:1px solid #b8c9c6;border-radius:6px;font:14px system-ui}
+    #editor fieldset small{display:block;margin:6px 0;font:13px/1.5 system-ui;color:#425859}
+    #editor fieldset select{width:100%}
+    #scope-feedback:not(:empty){margin-top:6px;color:#135d59}
+    #scope-feedback[data-state="error"]{color:#982b15}
     #media{font:14px/1.5 system-ui;color:#162a30;border-bottom:1px solid #d2dedb;padding:0 0 8px}
     #media-scope{font-weight:600;flex:1} #media header button{padding:4px 8px;font-size:13px}
     #media-clear:disabled{opacity:.58;cursor:default}
@@ -621,7 +795,7 @@ ${source}
   </style><button id="orb" aria-label="打开 DOMARCHIA">域</button><div hidden id="box"></div>
   <button hidden id="cancel">取消选取</button><dialog aria-label="DOMARCHIA"><header><strong>DOMARCHIA</strong>
   <button id="close">关闭</button></header><input id="search" aria-label="搜索命令" placeholder="搜索命令">
-  <div id="results"><div id="media-actions"></div>
+  <div id="results"><span id="media-mode" hidden></span><div id="media-actions"></div>
   <section id="media" hidden aria-label="媒体控制">
     <div id="media-selection" hidden><header><span id="media-scope" aria-live="polite"></span>
       <button id="media-clear">清空选择</button>
@@ -666,6 +840,10 @@ ${source}
       });
     }
     const renderMedia = mediaView(root, session, node);
+    if (session.mode !== "all") {
+      q("#media-mode").hidden = false;
+      q("#media-mode").textContent = session.mode === "top" ? "当前仅调整顶层媒体" : "已启用 iframe 排除规则";
+    }
     async function run(request, args) {
       const command = registry.get(request);
       const id = command?.actionId ?? command?.id;
@@ -860,63 +1038,6 @@ ${source}
     });
   }
 
-  // src/core/media-protocol.js
-  var validNonce = (value) => typeof value === "string" && /^[0-9a-f]{32}$/.test(value);
-  var validId2 = (value) => typeof value === "string" && /^m\d{1,6}$/.test(value);
-  var integer = (value, max) => Number.isInteger(value) && value >= 0 && value <= max;
-  var listErrors = ["unsupported", "internal", "identity"];
-  var rateErrors = [...listErrors, "stale", "bad-targets"];
-  var validRate = (rate) => Number.isFinite(rate) && rate >= 0.25 && rate <= 4;
-  var validCounts = ({ count, stale }) => integer(count, 1e4) && integer(stale, 1e4) && count + stale <= 1e4;
-  function validateRequest(data) {
-    if (data?.ns !== "domarchia" || data.v !== 1 || !validNonce(data.nonce)) return;
-    if (data.type === "media:list") {
-      if ("rate" in data || "targets" in data || "listNonce" in data) return;
-    } else if (data.type === "media:rate") {
-      if (!validRate(data.rate)) return;
-      if ("listNonce" in data && (!validNonce(data.listNonce) || !("targets" in data))) return;
-      if ("targets" in data) {
-        if (!Array.isArray(data.targets) || data.targets.length > 100) return "bad-targets";
-        for (const id of data.targets) if (!validId2(id)) return "bad-targets";
-      }
-    } else return;
-    return "ok";
-  }
-  function httpOrigin(value) {
-    if (typeof value !== "string") return "";
-    try {
-      const url = new URL(value);
-      if (url.protocol === "http:" || url.protocol === "https:") return url.origin;
-    } catch {
-    }
-    return "";
-  }
-  function cleanItems(items) {
-    if (!Array.isArray(items) || items.length > 1e3) return null;
-    const result = [], seen = /* @__PURE__ */ new Set();
-    for (const item of items) {
-      if (!validId2(item?.id) || seen.has(item.id) || item.kind !== "video" && item.kind !== "audio" || !integer(item.durationSec, 86400) || typeof item.paused !== "boolean") continue;
-      const { id, kind, durationSec, paused } = item;
-      result.push({ id, kind, durationSec, paused });
-      seen.add(id);
-    }
-    return result;
-  }
-  function parseReply(data, request) {
-    if (data?.ns !== "domarchia" || data.v !== 1 || data.nonce !== request.nonce || data.type !== request.type + ":result" || typeof data.ok !== "boolean") return;
-    const list = request.type === "media:list";
-    if (!data.ok) {
-      if (!(list ? listErrors : rateErrors).includes(data.code)) return;
-      if (list ? !Array.isArray(data.items) || data.items.length : data.count !== 0) return;
-      return { ok: false, code: data.code };
-    }
-    if (list) {
-      const origin = httpOrigin(data.referrerOrigin);
-      return { ok: true, items: data.items, referrerOrigin: origin === data.referrerOrigin ? origin : "" };
-    }
-    if (validCounts(data)) return { ok: true, count: data.count, stale: data.stale };
-  }
-
   // src/core/frame-agent.js
   function startFrameAgent(win) {
     if (typeof win.addEventListener !== "function" || typeof win.postMessage !== "function") return;
@@ -975,7 +1096,7 @@ ${source}
         channel = send2(source, resolve);
         if (!channel) return resolve({ state: "unsupported" });
         timer = schedule(() => resolve({
-          state: channel.path === "source" ? "timeout" : "no-agent"
+          state: source.targetOrigin ? "unverified" : channel.path === "source" ? "timeout" : "no-agent"
         }), timeoutMs);
       });
       return { source, path: channel?.path ?? "none", reply, state: reply.state };
@@ -992,7 +1113,9 @@ ${source}
     navigating: "navigating",
     unsupported: "unsupported",
     rejected: "rejected",
-    unauthenticated: "unauthenticated"
+    unauthenticated: "unauthenticated",
+    excluded: "excluded",
+    unverified: "unverified"
   };
   async function aggregate(sources, send2, timeoutMs, schedule, list) {
     const result = { rejected: [], noAgents: [], timeouts: [], unsupported: [], navigating: [] };
@@ -1001,6 +1124,8 @@ ${source}
     const rows = await Promise.all([...new Set(sources)].map((source) => exchange(source, send2, timeoutMs, schedule)));
     result.diagnostics = [];
     result.unauthenticated = [];
+    result.excluded = [];
+    result.unverified = [];
     for (const { source, path, reply, state } of rows) {
       const diagnostic = { frame: source.frame, path, state: state ?? "ack" };
       result.diagnostics.push(diagnostic);
@@ -1057,7 +1182,7 @@ ${source}
     const versions = { Tampermonkey: "5.5.0", Violentmonkey: "2.50.0", ScriptCat: "1.5.2" };
     return typeof GM_info.version === "string" && versions[GM_info.scriptHandler] === GM_info.version;
   }
-  function send(win, frame, request, receive, allowSource = verifiedSource) {
+  function send(win, frame, request, receive, allowSource = verifiedSource, targetOrigin = "*") {
     if (!frame || win.location.origin === "null") return;
     function accept(event) {
       const reply = parseReply(event.data, request);
@@ -1067,7 +1192,7 @@ ${source}
     try {
       channel = new MessageChannel();
       channel.port1.onmessage = accept;
-      frame.postMessage(request, "*", [channel.port2]);
+      frame.postMessage(request, targetOrigin, [channel.port2]);
       return { path: "port", cancel: () => channel.port1.close() };
     } catch {
       channel?.port1.close();
@@ -1075,12 +1200,12 @@ ${source}
       if (!allowSource()) return;
     }
     function onMessage(event) {
-      if (event.source === frame && event.isTrusted !== false) accept(event);
+      if (event.source === frame && event.isTrusted !== false && (targetOrigin === "*" || event.origin === targetOrigin)) accept(event);
     }
     const cancel = () => win.removeEventListener("message", onMessage);
     win.addEventListener("message", onMessage);
     try {
-      frame.postMessage(request, "*");
+      frame.postMessage(request, targetOrigin);
       return { path: "source", cancel };
     } catch {
       cancel();
@@ -1098,14 +1223,20 @@ ${source}
     if (stale) message += "；" + stale + " 个目标已失效，请刷新媒体列表";
     if (!rows?.length) return message;
     const count = (state) => rows.filter((row) => row.state === state).length;
+    if (count("excluded")) message += `；按规则跳过 ${count("excluded")} 个 iframe`;
+    if (count("unverified")) message += `；${count("unverified")} 个 iframe 来源未确认`;
+    rows = rows.filter((row) => row.state !== "excluded" && row.state !== "unverified");
+    if (!rows.length) return message;
     const paths = (path) => rows.filter((row) => row.path === path).length;
     const ok = count("ack"), errors = count("rejected") + count("stale");
     message += `；跨源 frame ${ok + errors} 个已响应（${ok} 成功 / ${errors} 错误），${count("timeout") + count("no-agent")} 个未响应，${count("unauthenticated")} 个无法校验`;
     if (count("navigating")) message += `，${count("navigating")} 个导航中`;
     return message + `；路径：端口 ${paths("port")} / 回退 ${paths("source")} / 不可用 ${paths("none")}`;
   }
-  function createTopSession(blacklist, win = window) {
-    const index = createMediaIndex();
+  function createTopSession(blacklist, win = window, scope) {
+    const policy = mediaPolicy(blacklist, scope);
+    const index = createMediaIndex(policy);
+    const listedOrigins = /* @__PURE__ */ new WeakMap();
     const hint = referrerHints(blacklist);
     const session = {
       frames: { list, rate },
@@ -1113,7 +1244,8 @@ ${source}
       nextNonce,
       collect,
       collectList,
-      send: (frame, packet, receive) => send(win, frame, packet, receive)
+      mode: policy.mode,
+      send: (frame, packet, receive, targetOrigin) => send(win, frame, packet, receive, verifiedSource, targetOrigin)
     };
     function request(type, rate2) {
       return (source, receive) => {
@@ -1127,7 +1259,7 @@ ${source}
             packet.listNonce = source.listNonce;
           }
         }
-        return session.send(source.win, packet, receive);
+        return session.send(source.win, packet, receive, source.targetOrigin);
       };
     }
     async function list() {
@@ -1135,7 +1267,9 @@ ${source}
       const items = index.list(local);
       const replies = await session.collectList(remote, request("media:list"));
       for (const { source, referrerOrigin, ...item } of replies.items) {
-        items.push({ ...item, frame: source.frame, listNonce: source.listNonce, hint: hint(referrerOrigin) });
+        const entry = { ...item, frame: source.frame, listNonce: source.listNonce, hint: hint(referrerOrigin) };
+        if (source.targetOrigin) listedOrigins.set(entry, source.targetOrigin);
+        items.push(entry);
       }
       items.sort((a, b) => a.frame - b.frame);
       const message = describe("找到 " + items.length + " 个媒体元素", replies.diagnostics);
@@ -1154,6 +1288,7 @@ ${source}
         if (targets) {
           const selected = groups.get(source.frame);
           if (!selected?.[0].listNonce || source.state) continue;
+          if (source.targetOrigin && selected.some((item) => listedOrigins.get(item) !== source.targetOrigin)) continue;
           if (selected.length > 100) throw new Error("每个跨源 iframe 最多选择 100 项");
           source.targets = selected.map((item) => item.id);
           source.listNonce = selected[0].listNonce;
@@ -1187,7 +1322,7 @@ ${source}
     const config = await store.load();
     const registry = createRegistry(definitions2, config);
     if (isBlocked(location.href, config.blacklist)) return;
-    mountPanel(registry, store, createTopSession(config.blacklist));
+    mountPanel(registry, store, createTopSession(config.blacklist, window, config.mediaScope));
     return registry;
   }
   start().catch((error) => console.error("DOMARCHIA 启动失败", error));

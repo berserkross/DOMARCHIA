@@ -1,6 +1,7 @@
 const stateText = {
   ack: "已响应", rejected: "已拒绝", "no-agent": "未收到代理回复", timeout: "响应超时",
-  unsupported: "不可用", navigating: "导航中", unauthenticated: "无法校验", stale: "目标已失效"
+  unsupported: "不可用", navigating: "导航中", unauthenticated: "无法校验", stale: "目标已失效",
+  excluded: "按规则跳过", unverified: "来源未确认"
 };
 
 function duration(seconds) {
@@ -27,7 +28,9 @@ export function mediaView(root, session, node) {
   function updateScope() {
     session.targets = selected.size ? [...selected] : undefined;
     clear.disabled = !selected.size;
-    scope.textContent = selected.size ? "仅调整已选 " + selected.size + " 项" : "未勾选，将调整全部媒体";
+    const range = { all: "全部媒体", filter: "过滤后可达的媒体", top: "顶层媒体" };
+    scope.textContent = selected.size ? "仅调整已选 " + selected.size + " 项" :
+      "未勾选，将调整" + range[session.mode];
   }
   clear.onclick = () => {
     for (const box of targets.querySelectorAll("input")) box.checked = false;

@@ -1,4 +1,5 @@
 import { createMediaIndex } from "./media.js";
+import { mediaPolicy } from "./media-scope.js";
 import { httpOrigin, parseReply, validRate } from "./media-protocol.js";
 import { collect, collectList } from "./frame-collect.js";
 
@@ -16,7 +17,7 @@ function verifiedSource() {
   return typeof GM_info.version === "string" && versions[GM_info.scriptHandler] === GM_info.version;
 }
 
-export function send(win, frame, request, receive, allowSource = verifiedSource) {
+export function send(win, frame, request, receive, allowSource = verifiedSource, targetOrigin = "*") {
   if (!frame || win.location.origin === "null") return;
   function accept(event) {
     const reply = parseReply(event.data, request);
@@ -28,7 +29,7 @@ export function send(win, frame, request, receive, allowSource = verifiedSource)
   try {
     channel = new MessageChannel();
     channel.port1.onmessage = accept;
-    frame.postMessage(request, "*", [channel.port2]);
+    frame.postMessage(request, targetOrigin, [channel.port2]);
     return { path: "port", cancel: () => channel.port1.close() };
   } catch {
     channel?.port1.close();
@@ -37,12 +38,13 @@ export function send(win, frame, request, receive, allowSource = verifiedSource)
   }
 
   function onMessage(event) {
-    if (event.source === frame && event.isTrusted !== false) accept(event);
+    if (event.source === frame && event.isTrusted !== false &&
+        (targetOrigin === "*" || event.origin === targetOrigin)) accept(event);
   }
   const cancel = () => win.removeEventListener("message", onMessage);
   win.addEventListener("message", onMessage);
   try {
-    frame.postMessage(request, "*");
+    frame.postMessage(request, targetOrigin);
     return { path: "source", cancel };
   } catch { cancel(); }
 }
@@ -60,6 +62,10 @@ function describe(message, rows, stale = 0) {
   if (stale) message += "；" + stale + " 个目标已失效，请刷新媒体列表";
   if (!rows?.length) return message;
   const count = state => rows.filter(row => row.state === state).length;
+  if (count("excluded")) message += `；按规则跳过 ${count("excluded")} 个 iframe`;
+  if (count("unverified")) message += `；${count("unverified")} 个 iframe 来源未确认`;
+  rows = rows.filter(row => row.state !== "excluded" && row.state !== "unverified");
+  if (!rows.length) return message;
   const paths = path => rows.filter(row => row.path === path).length;
   const ok = count("ack"), errors = count("rejected") + count("stale");
   message += `；跨源 frame ${ok + errors} 个已响应（${ok} 成功 / ${errors} 错误），` +
@@ -68,12 +74,16 @@ function describe(message, rows, stale = 0) {
   return message + `；路径：端口 ${paths("port")} / 回退 ${paths("source")} / 不可用 ${paths("none")}`;
 }
 
-export function createTopSession(blacklist, win = window) {
-  const index = createMediaIndex();
+export function createTopSession(blacklist, win = window, scope) {
+  const policy = mediaPolicy(blacklist, scope);
+  const index = createMediaIndex(policy);
+  // Keep the delivery restriction local to this selection and out of the UI.
+  const listedOrigins = new WeakMap();
   const hint = referrerHints(blacklist);
   const session = {
     frames: { list, rate }, targets: undefined, nextNonce, collect, collectList,
-    send: (frame, packet, receive) => send(win, frame, packet, receive)
+    mode: policy.mode,
+    send: (frame, packet, receive, targetOrigin) => send(win, frame, packet, receive, verifiedSource, targetOrigin)
   };
 
   function request(type, rate) {
@@ -88,7 +98,7 @@ export function createTopSession(blacklist, win = window) {
           packet.listNonce = source.listNonce;
         }
       }
-      return session.send(source.win, packet, receive);
+      return session.send(source.win, packet, receive, source.targetOrigin);
     };
   }
 
@@ -97,7 +107,9 @@ export function createTopSession(blacklist, win = window) {
     const items = index.list(local);
     const replies = await session.collectList(remote, request("media:list"));
     for (const { source, referrerOrigin, ...item } of replies.items) {
-      items.push({ ...item, frame: source.frame, listNonce: source.listNonce, hint: hint(referrerOrigin) });
+      const entry = { ...item, frame: source.frame, listNonce: source.listNonce, hint: hint(referrerOrigin) };
+      if (source.targetOrigin) listedOrigins.set(entry, source.targetOrigin);
+      items.push(entry);
     }
     items.sort((a, b) => a.frame - b.frame);
     const message = describe("找到 " + items.length + " 个媒体元素", replies.diagnostics);
@@ -120,6 +132,7 @@ export function createTopSession(blacklist, win = window) {
       if (targets) {
         const selected = groups.get(source.frame);
         if (!selected?.[0].listNonce || source.state) continue;
+        if (source.targetOrigin && selected.some(item => listedOrigins.get(item) !== source.targetOrigin)) continue;
         if (selected.length > 100) throw new Error("每个跨源 iframe 最多选择 100 项");
         source.targets = selected.map(item => item.id);
         source.listNonce = selected[0].listNonce;

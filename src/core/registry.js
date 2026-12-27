@@ -1,3 +1,5 @@
+import { validateMediaScope } from "./media-scope.js";
+
 function requireValue(condition, message) {
   if (!condition) throw new TypeError(message);
 }
@@ -14,7 +16,8 @@ const display = ["name", "group", "icon", "enabled"];
 const validId = value => typeof value === "string" && /^[\w-]+:[\w-]+$/.test(value);
 
 export function createRegistry(definitions, config) {
-  fields(config, ["schemaVersion", "commands", "blacklist"]);
+  fields(config, ["schemaVersion", "commands", "blacklist", "mediaScope"]);
+  validateMediaScope(config.mediaScope);
   requireValue(config.schemaVersion === 1 && Array.isArray(config.commands), "备份格式无效");
   requireValue(Array.isArray(config.blacklist) && config.blacklist.every(
     value => typeof value === "string" && value.trim().length > 0), "黑名单格式无效");

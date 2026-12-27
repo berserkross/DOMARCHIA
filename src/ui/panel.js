@@ -24,6 +24,12 @@ export function mountPanel(registry, store, session) {
     #media-actions .rate{flex-grow:2} #media-actions .rate button{background:#135d59;color:white;border-color:#135d59}
     #media-actions .rate button:hover{background:#0b4744} #media-actions button{overflow-wrap:anywhere}
     #results output{background:#eaf5f1;color:#184c48;padding:7px 10px;border-radius:6px}
+    #media-mode{display:block;color:#135d59;font:600 13px/1.5 system-ui;margin-top:6px}
+    #editor fieldset{min-width:0;margin:12px 0;border:1px solid #b8c9c6;border-radius:6px;font:14px system-ui}
+    #editor fieldset small{display:block;margin:6px 0;font:13px/1.5 system-ui;color:#425859}
+    #editor fieldset select{width:100%}
+    #scope-feedback:not(:empty){margin-top:6px;color:#135d59}
+    #scope-feedback[data-state="error"]{color:#982b15}
     #media{font:14px/1.5 system-ui;color:#162a30;border-bottom:1px solid #d2dedb;padding:0 0 8px}
     #media-scope{font-weight:600;flex:1} #media header button{padding:4px 8px;font-size:13px}
     #media-clear:disabled{opacity:.58;cursor:default}
@@ -38,7 +44,7 @@ export function mountPanel(registry, store, session) {
   </style><button id="orb" aria-label="打开 DOMARCHIA">域</button><div hidden id="box"></div>
   <button hidden id="cancel">取消选取</button><dialog aria-label="DOMARCHIA"><header><strong>DOMARCHIA</strong>
   <button id="close">关闭</button></header><input id="search" aria-label="搜索命令" placeholder="搜索命令">
-  <div id="results"><div id="media-actions"></div>
+  <div id="results"><span id="media-mode" hidden></span><div id="media-actions"></div>
   <section id="media" hidden aria-label="媒体控制">
     <div id="media-selection" hidden><header><span id="media-scope" aria-live="polite"></span>
       <button id="media-clear">清空选择</button>
@@ -84,6 +90,10 @@ export function mountPanel(registry, store, session) {
     });
   }
   const renderMedia = mediaView(root, session, node);
+  if (session.mode !== "all") {
+    q("#media-mode").hidden = false;
+    q("#media-mode").textContent = session.mode === "top" ? "当前仅调整顶层媒体" : "已启用 iframe 排除规则";
+  }
   async function run(request, args) {
     const command = registry.get(request);
     const id = command?.actionId ?? command?.id;

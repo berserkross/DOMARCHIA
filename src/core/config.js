@@ -27,6 +27,7 @@ export function configStore(definitions, read = readValue, write = writeValue) {
       });
     },
     blacklist: patterns => update(config => ({ ...config, blacklist: patterns })),
+    mediaScope: scope => update(config => ({ ...config, mediaScope: scope })),
     restore: text => update(() => JSON.parse(text))
   };
 }

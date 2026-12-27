@@ -10,7 +10,7 @@ async function exchange(source, send, timeoutMs, schedule) {
       channel = send(source, resolve);
       if (!channel) return resolve({ state: "unsupported" });
       timer = schedule(() => resolve({
-        state: channel.path === "source" ? "timeout" : "no-agent"
+        state: source.targetOrigin ? "unverified" : channel.path === "source" ? "timeout" : "no-agent"
       }), timeoutMs);
     });
     return { source, path: channel?.path ?? "none", reply, state: reply.state };
@@ -24,7 +24,8 @@ async function exchange(source, send, timeoutMs, schedule) {
 
 const categories = {
   "no-agent": "noAgents", timeout: "timeouts", navigating: "navigating",
-  unsupported: "unsupported", rejected: "rejected", unauthenticated: "unauthenticated"
+  unsupported: "unsupported", rejected: "rejected", unauthenticated: "unauthenticated",
+  excluded: "excluded", unverified: "unverified"
 };
 
 async function aggregate(sources, send, timeoutMs, schedule, list) {
@@ -34,6 +35,8 @@ async function aggregate(sources, send, timeoutMs, schedule, list) {
   const rows = await Promise.all([...new Set(sources)].map(source => exchange(source, send, timeoutMs, schedule)));
   result.diagnostics = [];
   result.unauthenticated = [];
+  result.excluded = [];
+  result.unverified = [];
   for (const { source, path, reply, state } of rows) {
     const diagnostic = { frame: source.frame, path, state: state ?? "ack" };
     result.diagnostics.push(diagnostic);

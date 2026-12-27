@@ -16,7 +16,55 @@ export async function showSettings(editor, store, { node, button, refresh, statu
     refresh(await store.blacklist(patterns.value.split(/\r?\n/).map(s => s.trim()).filter(Boolean)));
     status("黑名单已保存，页面下次加载时生效");
   });
+  const media = node(section, "fieldset");
+  node(media, "legend", "控制台的媒体范围");
+  const mode = node(media, "select");
+  mode.id = "scope-mode";
+  mode.setAttribute("aria-label", "媒体范围");
+  for (const [key, label] of [["all", "全部可达媒体"], ["filter", "跳过指定 iframe"], ["top", "仅顶层媒体"]]) {
+    node(mode, "option", label).value = key;
+  }
+  const exclusions = node(media, "div");
+  const excluded = node(node(exclusions, "label", "额外跳过的 iframe（每行一个域名或来源）"), "textarea");
+  excluded.id = "scope-exclude";
+  excluded.placeholder = "example.org\nhttps://media.example.com:8443";
+  excluded.spellcheck = false;
+  node(exclusions, "small", "还会跳过启动黑名单中的域名和完整来源。域名包含子域，来源精确到端口。不支持路径和通配符。无法确认来源时跳过。");
+  const feedback = node(media, "div");
+  feedback.id = "scope-feedback";
+  feedback.setAttribute("role", "status");
+  let savedRules;
+  function showRules() {
+    exclusions.hidden = mode.value !== "filter";
+    feedback.textContent = "";
+  }
+  mode.onchange = showRules;
+  excluded.oninput = () => { feedback.textContent = ""; };
+  function populateScope(scope) {
+    mode.value = scope?.mode ?? "all";
+    savedRules = scope?.exclude ?? [];
+    excluded.value = savedRules.join("\n");
+    showRules();
+  }
+  populateScope(config.mediaScope);
+  node(media, "small", "只限制控制台的操作。网页仍可主动调用已注入的代理。");
+  button(media, "保存媒体范围", async () => {
+    const exclude = exclusions.hidden ? savedRules :
+      excluded.value.split(/\r?\n/).map(s => s.trim()).filter(Boolean);
+    try {
+      refresh(await store.mediaScope({ mode: mode.value, exclude }));
+      savedRules = exclude;
+      if (exclusions.hidden) excluded.value = savedRules.join("\n");
+      feedback.textContent = "媒体范围已保存，页面下次加载时生效";
+      feedback.dataset.state = "saved";
+    } catch (error) {
+      feedback.textContent = error.message;
+      feedback.dataset.state = "error";
+    }
+  });
+  media.append(feedback);
   const backup = node(node(section, "label", "完整备份 JSON"), "textarea");
+  backup.id = "backup-json";
   backup.spellcheck = false;
   button(section, "导出 JSON 文件", async () => {
     backup.value = JSON.stringify(await store.load(), null, 2);
@@ -41,7 +89,9 @@ export async function showSettings(editor, store, { node, button, refresh, statu
   button(section, "用以上 JSON 替换全部配置", async () => {
     const text = backup.value;
     refresh(await store.restore(text));
-    patterns.value = JSON.parse(text).blacklist.join("\n");
-    status("完整配置已恢复，黑名单在下次加载时生效");
+    const restored = JSON.parse(text);
+    patterns.value = restored.blacklist.join("\n");
+    populateScope(restored.mediaScope);
+    status("完整配置已恢复，黑名单和媒体范围在下次加载时生效");
   });
 }
