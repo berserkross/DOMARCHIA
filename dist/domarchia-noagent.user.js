@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         DOMARCHIA 无代理版
 // @namespace    DOMARCHIA
-// @version      0.5.0
+// @version      0.6.0
 // @description  只在顶层运行的桌面网页控制台，可调整同源媒体
 // @license      Apache-2.0
 // @match        *://*/*
