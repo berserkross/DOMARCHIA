@@ -2,7 +2,7 @@ import { httpOrigin } from "./media-protocol.js";
 
 // Walk only documents directly readable from this world. Cross-origin leaves
 // are contacts for the top session, never forwarding hops for an agent.
-export function createMediaIndex(policy = { mode: "all" }) {
+export function createMediaIndex(policy = { mode: "all" }, contact) {
   const frameIds = new WeakMap();
   const mediaIds = new WeakMap();
   let nextFrame = 0, nextMedia = 0;
@@ -23,19 +23,10 @@ export function createMediaIndex(policy = { mode: "all" }) {
           remote.push({ frame: id, state: "unsupported" });
           continue;
         }
-        let nested, win;
-        try { win = child.contentWindow; } catch { /* detached */ }
+        let nested;
         try { nested = child.contentDocument; } catch { /* cross-origin */ }
         if (!nested) {
-          const source = { frame: id, win, state: win ? undefined : "unsupported" };
-          if (win && policy.mode === "filter") {
-            const opaque = child.hasAttribute?.("sandbox") && !child.sandbox.contains("allow-same-origin");
-            const origin = opaque ? "" : httpOrigin(child.src);
-            if (!origin) source.state = "unverified";
-            else if (policy.excludes(origin)) source.state = "excluded";
-            else source.targetOrigin = origin;
-          }
-          remote.push(source);
+          remote.push(contact ? contact(child, id, policy) : { frame: id, state: "inaccessible" });
           continue;
         }
         if (nested.URL === "about:blank" &&

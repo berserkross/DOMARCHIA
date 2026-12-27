@@ -74,9 +74,23 @@ function describe(message, rows, stale = 0) {
   return message + `；路径：端口 ${paths("port")} / 回退 ${paths("source")} / 不可用 ${paths("none")}`;
 }
 
+function contact(child, frame, policy) {
+  let win;
+  try { win = child.contentWindow; } catch { /* detached */ }
+  const source = { frame, win, state: win ? undefined : "unsupported" };
+  if (win && policy.mode === "filter") {
+    const opaque = child.hasAttribute?.("sandbox") && !child.sandbox.contains("allow-same-origin");
+    const origin = opaque ? "" : httpOrigin(child.src);
+    if (!origin) source.state = "unverified";
+    else if (policy.excludes(origin)) source.state = "excluded";
+    else source.targetOrigin = origin;
+  }
+  return source;
+}
+
 export function createTopSession(blacklist, win = window, scope) {
   const policy = mediaPolicy(blacklist, scope);
-  const index = createMediaIndex(policy);
+  const index = createMediaIndex(policy, contact);
   // Keep the delivery restriction local to this selection and out of the UI.
   const listedOrigins = new WeakMap();
   const hint = referrerHints(blacklist);

@@ -4,6 +4,10 @@ import { chooseWorld, showSettings } from "./settings.js";
 import { mediaView } from "./media.js";
 
 export function mountPanel(registry, store, session) {
+  // A same-document courtesy check. Page code can cancel it or trigger a
+  // warning, so it must never grant permission or carry any user data.
+  const claim = "domarchia-panel-mount";
+  if (!document.dispatchEvent(new Event(claim, { cancelable: true }))) return;
   const host = document.body.appendChild(document.createElement("div"));
   const root = host.attachShadow({ mode: "closed" });
   root.innerHTML = `<style>
@@ -14,6 +18,12 @@ export function mountPanel(registry, store, session) {
     dialog{width:min(470px,95vw);max-height:85vh;border:1px solid #829997;border-radius:12px;padding:18px;background:#fff}
     dialog::backdrop{background:#10232266} header,.row,footer{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:8px 0}
     header strong,.row button:first-child{flex:1} button,input,select{padding:6px;border:1px solid #b8c9c6;border-radius:5px}
+    header strong{display:flex;align-items:center;flex-wrap:wrap;gap:8px;letter-spacing:.03em}
+    #edition{font:600 12px/1.7 system-ui;background:#e2f4ef;color:#135d59;border-radius:5px;padding:1px 7px}
+    #edition[data-kind="noagent"]{background:#e9eefc;color:#26478c}
+    #dual-warning{font:14px/1.6 system-ui;background:#fff3d8;color:#674507;padding:12px;border-radius:7px}
+    dialog[data-conflict] > :not(header,#dual-warning){display:none!important}
+    #orb[data-conflict]{background:#96420c;font-weight:bold}
     .row input{width:70px} #search{width:100%} #box{position:fixed;outline:2px solid #007969;pointer-events:none;z-index:2147483647}
     textarea,pre{display:block;width:100%;min-height:5em;white-space:pre-wrap;overflow-wrap:anywhere;font:14px monospace}
     pre{max-height:40vh;overflow:auto} #editor label{display:block;margin:8px 0} output{white-space:pre-wrap;overflow-wrap:anywhere}
@@ -42,8 +52,10 @@ export function mountPanel(registry, store, session) {
     #media-paths{margin-top:6px;max-height:12vh;font-size:13px;color:#425859} #media-paths div:not([data-state="ack"]){color:#914813}
     output{display:block;font:14px/1.5 system-ui;color:#162a30}
   </style><button id="orb" aria-label="打开 DOMARCHIA">域</button><div hidden id="box"></div>
-  <button hidden id="cancel">取消选取</button><dialog aria-label="DOMARCHIA"><header><strong>DOMARCHIA</strong>
-  <button id="close">关闭</button></header><input id="search" aria-label="搜索命令" placeholder="搜索命令">
+  <button hidden id="cancel">取消选取</button><dialog aria-label="DOMARCHIA"><header><strong>DOMARCHIA <span id="edition"></span></strong>
+  <button id="close">关闭</button></header>
+  <div id="dual-warning" role="alert" hidden>检测到重复启动，面板已暂停。标准版仍可能在子页运行代理。请在脚本管理器中只启用一个版本，然后刷新页面。</div>
+  <input id="search" aria-label="搜索命令" placeholder="搜索命令">
   <div id="results"><span id="media-mode" hidden></span><div id="media-actions"></div>
   <section id="media" hidden aria-label="媒体控制">
     <div id="media-selection" hidden><header><span id="media-scope" aria-live="polite"></span>
@@ -59,6 +71,22 @@ export function mountPanel(registry, store, session) {
   <pre tabindex="0" dir="ltr"></pre><button id="deny" autofocus>取消</button><button id="allow">仅执行这一次</button></dialog></template>`;
   const q = selector => root.querySelector(selector);
   const dialog = q("dialog"), orb = q("#orb"), editor = q("#editor"), search = q("#search");
+  const edition = session.localOnly ? "无代理版" : "标准版";
+  q("#edition").textContent = edition;
+  q("#edition").dataset.kind = session.localOnly ? "noagent" : "standard";
+  orb.setAttribute("aria-label", "打开 DOMARCHIA " + edition);
+  dialog.setAttribute("aria-label", "DOMARCHIA " + edition);
+  document.addEventListener(claim, event => {
+    if (!host.isConnected) return;
+    event.preventDefault();
+    q("#confirm")?.close();
+    q("#dual-warning").hidden = false;
+    dialog.dataset.conflict = "true";
+    orb.dataset.conflict = "true";
+    orb.textContent = "!";
+    orb.setAttribute("aria-label", "DOMARCHIA 重复启动，请只启用一个版本");
+    if (dialog.open) q("#close").focus();
+  });
   function status(text, media = false) {
     const output = q("output");
     if (media) q("#media-actions").after(output);
@@ -90,11 +118,14 @@ export function mountPanel(registry, store, session) {
     });
   }
   const renderMedia = mediaView(root, session, node);
-  if (session.mode !== "all") {
+  if (session.localOnly || session.mode !== "all") {
     q("#media-mode").hidden = false;
-    q("#media-mode").textContent = session.mode === "top" ? "当前仅调整顶层媒体" : "已启用 iframe 排除规则";
+    q("#media-mode").textContent = session.mode === "top" ? "当前仅调整顶层媒体" :
+      [session.localOnly && "仅调整顶层和同源媒体", session.mode === "filter" && "已启用 iframe 排除规则"]
+        .filter(Boolean).join(" · ");
   }
   async function run(request, args) {
+    if (dialog.dataset.conflict) return;
     const command = registry.get(request);
     const id = command?.actionId ?? command?.id;
     const media = id === "media:list" || id === "media:rate";
@@ -221,7 +252,7 @@ export function mountPanel(registry, store, session) {
   function open() {
     render();
     dialog.showModal();
-    search.focus();
+    (dialog.dataset.conflict ? q("#close") : search).focus();
   }
   let start, dragged;
   orb.onpointerdown = e => {
@@ -250,7 +281,8 @@ export function mountPanel(registry, store, session) {
   }
   q("#manage").onclick = () => view("manage", manage);
   q("#settings").onclick = () => view("settings", () =>
-    showSettings(editor, store, { node, button, refresh, status }).catch(error => status(error.message)));
+    showSettings(editor, store, { node, button, refresh, status, localOnly: session.localOnly })
+      .catch(error => status(error.message)));
   q("#terminal").onclick = () => view("terminal", () => {
     editor.replaceChildren();
     const input = node(node(editor, "label", "命令 ID 或 eval: JavaScript"), "textarea");

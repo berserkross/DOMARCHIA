@@ -4,6 +4,7 @@ import { execFileSync } from "node:child_process";
 import { readdir, readFile, stat } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { editions, headerFor } from "./editions.mjs";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const at = path => join(root, path);
@@ -54,12 +55,16 @@ if (!readmeTitle) {
 if (failures.length === 0) ok(`版本 ${pkg.version}：README / header / package.json 一致`);
 
 // 2. 产物路径、文件存在与大小上限
-const distFile = build.match(/const output = "([^"]+)"/)?.[1];
-if (!distFile) {
-  fail("scripts/build.mjs 里找不到 dist 输出路径");
-} else {
+for (const edition of editions) {
+  const distFile = edition.output;
   const distStat = await stat(at(distFile)).catch(() => null);
-  if (!distStat) fail(`产物 ${distFile} 不存在`);
+  if (!distStat) {
+    fail(`产物 ${distFile} 不存在`);
+    continue;
+  }
+  const generated = await readFile(at(distFile), "utf8");
+  if (!generated.startsWith(headerFor(edition, header) + "\n")) fail(`产物 ${distFile} 的元数据不一致`);
+  if (!readme.includes(edition.name)) fail(`README 未标明 ${edition.name}`);
   if (!readme.includes(`(${distFile})`) && !readme.includes(`\`${distFile}\``)) {
     fail(`README 未引用产物 ${distFile}`);
   }
@@ -88,7 +93,7 @@ if (!fromPackage) fail("package.json 缺少 repository.url");
 if (fromRemote && fromPackage && fromRemote[2] !== fromPackage[2]) {
   fail(`package.json repository (${fromPackage[2]}) ≠ git remote (${fromRemote[2]})`);
 }
-if (fromRemote && distFile) {
+if (fromRemote) for (const { output: distFile } of editions) {
   const expected = `https://raw.githubusercontent.com/${fromRemote[1]}/${fromRemote[2]}/main/${distFile}`;
   if (!readme.includes(expected)) fail(`README 安装链接不是 ${expected}`);
   else ok(`安装链接指向 ${expected}`);

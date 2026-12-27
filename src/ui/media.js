@@ -1,7 +1,7 @@
 const stateText = {
   ack: "已响应", rejected: "已拒绝", "no-agent": "未收到代理回复", timeout: "响应超时",
   unsupported: "不可用", navigating: "导航中", unauthenticated: "无法校验", stale: "目标已失效",
-  excluded: "按规则跳过", unverified: "来源未确认"
+  excluded: "按规则跳过", unverified: "来源未确认", inaccessible: "无法直接访问，已跳过"
 };
 
 function duration(seconds) {
@@ -13,6 +13,7 @@ export function mediaView(root, session, node) {
   const section = root.querySelector("#media");
   const targets = root.querySelector("#media-targets");
   const paths = root.querySelector("#media-paths");
+  if (session.localOnly) paths.setAttribute("aria-label", "未处理的嵌入页");
   const clear = root.querySelector("#media-clear");
   const toggle = root.querySelector("#media-toggle");
   const scope = root.querySelector("#media-scope");
@@ -28,7 +29,8 @@ export function mediaView(root, session, node) {
   function updateScope() {
     session.targets = selected.size ? [...selected] : undefined;
     clear.disabled = !selected.size;
-    const range = { all: "全部媒体", filter: "过滤后可达的媒体", top: "顶层媒体" };
+    const range = { all: session.localOnly ? "顶层和同源媒体" : "全部媒体",
+      filter: "过滤后可达的媒体", top: "顶层媒体" };
     scope.textContent = selected.size ? "仅调整已选 " + selected.size + " 项" :
       "未勾选，将调整" + range[session.mode];
   }

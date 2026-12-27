@@ -5,7 +5,7 @@ export function chooseWorld(parent, node, initial = "sandbox") {
   return select;
 }
 
-export async function showSettings(editor, store, { node, button, refresh, status }) {
+export async function showSettings(editor, store, { node, button, refresh, status, localOnly }) {
   editor.replaceChildren();
   const section = node(editor, "section");
   const config = await store.load();
@@ -21,7 +21,8 @@ export async function showSettings(editor, store, { node, button, refresh, statu
   const mode = node(media, "select");
   mode.id = "scope-mode";
   mode.setAttribute("aria-label", "媒体范围");
-  for (const [key, label] of [["all", "全部可达媒体"], ["filter", "跳过指定 iframe"], ["top", "仅顶层媒体"]]) {
+  const all = localOnly ? "顶层和同源媒体" : "全部可达媒体";
+  for (const [key, label] of [["all", all], ["filter", "跳过指定 iframe"], ["top", "仅顶层媒体"]]) {
     node(mode, "option", label).value = key;
   }
   const exclusions = node(media, "div");
@@ -47,7 +48,8 @@ export async function showSettings(editor, store, { node, button, refresh, statu
     showRules();
   }
   populateScope(config.mediaScope);
-  node(media, "small", "只限制控制台的操作。网页仍可主动调用已注入的代理。");
+  node(media, "small", localOnly ? "无代理版不向子页发送媒体请求。请确保已停用标准版并刷新页面。" :
+    "只限制控制台的操作。网页仍可主动调用已注入的代理。");
   button(media, "保存媒体范围", async () => {
     const exclude = exclusions.hidden ? savedRules :
       excluded.value.split(/\r?\n/).map(s => s.trim()).filter(Boolean);
@@ -71,12 +73,13 @@ export async function showSettings(editor, store, { node, button, refresh, statu
     const url = URL.createObjectURL(new Blob([backup.value], { type: "application/json" }));
     const link = node(section, "a");
     link.href = url;
-    link.download = "domarchia-backup.json";
+    link.download = localOnly ? "domarchia-noagent-backup.json" : "domarchia-backup.json";
     try { link.click(); } finally {
       link.remove();
       setTimeout(() => URL.revokeObjectURL(url), 1000);
     }
   });
+  node(section, "small", "两版备份通用。切换前先导出，停用当前版本后再启用另一版，刷新页面后恢复。");
   const file = node(node(section, "label", "从本机读取 JSON"), "input");
   file.type = "file";
   file.accept = ".json,application/json";

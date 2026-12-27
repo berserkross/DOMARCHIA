@@ -265,7 +265,7 @@
   }
 
   // src/core/media.js
-  function createMediaIndex(policy = { mode: "all" }) {
+  function createMediaIndex(policy = { mode: "all" }, contact2) {
     const frameIds = /* @__PURE__ */ new WeakMap();
     const mediaIds = /* @__PURE__ */ new WeakMap();
     let nextFrame = 0, nextMedia = 0;
@@ -283,25 +283,13 @@
             remote.push({ frame: id, state: "unsupported" });
             continue;
           }
-          let nested, win;
-          try {
-            win = child.contentWindow;
-          } catch {
-          }
+          let nested;
           try {
             nested = child.contentDocument;
           } catch {
           }
           if (!nested) {
-            const source = { frame: id, win, state: win ? void 0 : "unsupported" };
-            if (win && policy.mode === "filter") {
-              const opaque = child.hasAttribute?.("sandbox") && !child.sandbox.contains("allow-same-origin");
-              const origin2 = opaque ? "" : httpOrigin(child.src);
-              if (!origin2) source.state = "unverified";
-              else if (policy.excludes(origin2)) source.state = "excluded";
-              else source.targetOrigin = origin2;
-            }
-            remote.push(source);
+            remote.push(contact2 ? contact2(child, id, policy) : { frame: id, state: "inaccessible" });
             continue;
           }
           if (nested.URL === "about:blank" && (child.hasAttribute("srcdoc") || child.src && child.src !== "about:blank")) {
@@ -563,7 +551,7 @@ ${source}
     select.value = initial;
     return select;
   }
-  async function showSettings(editor, store, { node, button, refresh, status }) {
+  async function showSettings(editor, store, { node, button, refresh, status, localOnly }) {
     editor.replaceChildren();
     const section = node(editor, "section");
     const config = await store.load();
@@ -579,7 +567,8 @@ ${source}
     const mode = node(media, "select");
     mode.id = "scope-mode";
     mode.setAttribute("aria-label", "媒体范围");
-    for (const [key, label] of [["all", "全部可达媒体"], ["filter", "跳过指定 iframe"], ["top", "仅顶层媒体"]]) {
+    const all = localOnly ? "顶层和同源媒体" : "全部可达媒体";
+    for (const [key, label] of [["all", all], ["filter", "跳过指定 iframe"], ["top", "仅顶层媒体"]]) {
       node(mode, "option", label).value = key;
     }
     const exclusions = node(media, "div");
@@ -607,7 +596,7 @@ ${source}
       showRules();
     }
     populateScope(config.mediaScope);
-    node(media, "small", "只限制控制台的操作。网页仍可主动调用已注入的代理。");
+    node(media, "small", localOnly ? "无代理版不向子页发送媒体请求。请确保已停用标准版并刷新页面。" : "只限制控制台的操作。网页仍可主动调用已注入的代理。");
     button(media, "保存媒体范围", async () => {
       const exclude = exclusions.hidden ? savedRules : excluded.value.split(/\r?\n/).map((s) => s.trim()).filter(Boolean);
       try {
@@ -630,7 +619,7 @@ ${source}
       const url = URL.createObjectURL(new Blob([backup.value], { type: "application/json" }));
       const link = node(section, "a");
       link.href = url;
-      link.download = "domarchia-backup.json";
+      link.download = localOnly ? "domarchia-noagent-backup.json" : "domarchia-backup.json";
       try {
         link.click();
       } finally {
@@ -638,6 +627,7 @@ ${source}
         setTimeout(() => URL.revokeObjectURL(url), 1e3);
       }
     });
+    node(section, "small", "两版备份通用。切换前先导出，停用当前版本后再启用另一版，刷新页面后恢复。");
     const file = node(node(section, "label", "从本机读取 JSON"), "input");
     file.type = "file";
     file.accept = ".json,application/json";
@@ -670,7 +660,8 @@ ${source}
     unauthenticated: "无法校验",
     stale: "目标已失效",
     excluded: "按规则跳过",
-    unverified: "来源未确认"
+    unverified: "来源未确认",
+    inaccessible: "无法直接访问，已跳过"
   };
   function duration(seconds) {
     if (!seconds) return "时长未知";
@@ -680,6 +671,7 @@ ${source}
     const section = root.querySelector("#media");
     const targets = root.querySelector("#media-targets");
     const paths = root.querySelector("#media-paths");
+    if (session.localOnly) paths.setAttribute("aria-label", "未处理的嵌入页");
     const clear = root.querySelector("#media-clear");
     const toggle = root.querySelector("#media-toggle");
     const scope = root.querySelector("#media-scope");
@@ -693,7 +685,11 @@ ${source}
     function updateScope() {
       session.targets = selected.size ? [...selected] : void 0;
       clear.disabled = !selected.size;
-      const range = { all: "全部媒体", filter: "过滤后可达的媒体", top: "顶层媒体" };
+      const range = {
+        all: session.localOnly ? "顶层和同源媒体" : "全部媒体",
+        filter: "过滤后可达的媒体",
+        top: "顶层媒体"
+      };
       scope.textContent = selected.size ? "仅调整已选 " + selected.size + " 项" : "未勾选，将调整" + range[session.mode];
     }
     clear.onclick = () => {
@@ -755,6 +751,8 @@ ${source}
 
   // src/ui/panel.js
   function mountPanel(registry, store, session) {
+    const claim = "domarchia-panel-mount";
+    if (!document.dispatchEvent(new Event(claim, { cancelable: true }))) return;
     const host = document.body.appendChild(document.createElement("div"));
     const root = host.attachShadow({ mode: "closed" });
     root.innerHTML = `<style>
@@ -765,6 +763,12 @@ ${source}
     dialog{width:min(470px,95vw);max-height:85vh;border:1px solid #829997;border-radius:12px;padding:18px;background:#fff}
     dialog::backdrop{background:#10232266} header,.row,footer{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:8px 0}
     header strong,.row button:first-child{flex:1} button,input,select{padding:6px;border:1px solid #b8c9c6;border-radius:5px}
+    header strong{display:flex;align-items:center;flex-wrap:wrap;gap:8px;letter-spacing:.03em}
+    #edition{font:600 12px/1.7 system-ui;background:#e2f4ef;color:#135d59;border-radius:5px;padding:1px 7px}
+    #edition[data-kind="noagent"]{background:#e9eefc;color:#26478c}
+    #dual-warning{font:14px/1.6 system-ui;background:#fff3d8;color:#674507;padding:12px;border-radius:7px}
+    dialog[data-conflict] > :not(header,#dual-warning){display:none!important}
+    #orb[data-conflict]{background:#96420c;font-weight:bold}
     .row input{width:70px} #search{width:100%} #box{position:fixed;outline:2px solid #007969;pointer-events:none;z-index:2147483647}
     textarea,pre{display:block;width:100%;min-height:5em;white-space:pre-wrap;overflow-wrap:anywhere;font:14px monospace}
     pre{max-height:40vh;overflow:auto} #editor label{display:block;margin:8px 0} output{white-space:pre-wrap;overflow-wrap:anywhere}
@@ -793,8 +797,10 @@ ${source}
     #media-paths{margin-top:6px;max-height:12vh;font-size:13px;color:#425859} #media-paths div:not([data-state="ack"]){color:#914813}
     output{display:block;font:14px/1.5 system-ui;color:#162a30}
   </style><button id="orb" aria-label="打开 DOMARCHIA">域</button><div hidden id="box"></div>
-  <button hidden id="cancel">取消选取</button><dialog aria-label="DOMARCHIA"><header><strong>DOMARCHIA</strong>
-  <button id="close">关闭</button></header><input id="search" aria-label="搜索命令" placeholder="搜索命令">
+  <button hidden id="cancel">取消选取</button><dialog aria-label="DOMARCHIA"><header><strong>DOMARCHIA <span id="edition"></span></strong>
+  <button id="close">关闭</button></header>
+  <div id="dual-warning" role="alert" hidden>检测到重复启动，面板已暂停。标准版仍可能在子页运行代理。请在脚本管理器中只启用一个版本，然后刷新页面。</div>
+  <input id="search" aria-label="搜索命令" placeholder="搜索命令">
   <div id="results"><span id="media-mode" hidden></span><div id="media-actions"></div>
   <section id="media" hidden aria-label="媒体控制">
     <div id="media-selection" hidden><header><span id="media-scope" aria-live="polite"></span>
@@ -810,6 +816,22 @@ ${source}
   <pre tabindex="0" dir="ltr"></pre><button id="deny" autofocus>取消</button><button id="allow">仅执行这一次</button></dialog></template>`;
     const q = (selector) => root.querySelector(selector);
     const dialog = q("dialog"), orb = q("#orb"), editor = q("#editor"), search = q("#search");
+    const edition = session.localOnly ? "无代理版" : "标准版";
+    q("#edition").textContent = edition;
+    q("#edition").dataset.kind = session.localOnly ? "noagent" : "standard";
+    orb.setAttribute("aria-label", "打开 DOMARCHIA " + edition);
+    dialog.setAttribute("aria-label", "DOMARCHIA " + edition);
+    document.addEventListener(claim, (event) => {
+      if (!host.isConnected) return;
+      event.preventDefault();
+      q("#confirm")?.close();
+      q("#dual-warning").hidden = false;
+      dialog.dataset.conflict = "true";
+      orb.dataset.conflict = "true";
+      orb.textContent = "!";
+      orb.setAttribute("aria-label", "DOMARCHIA 重复启动，请只启用一个版本");
+      if (dialog.open) q("#close").focus();
+    });
     function status(text, media = false) {
       const output = q("output");
       if (media) q("#media-actions").after(output);
@@ -840,11 +862,12 @@ ${source}
       });
     }
     const renderMedia = mediaView(root, session, node);
-    if (session.mode !== "all") {
+    if (session.localOnly || session.mode !== "all") {
       q("#media-mode").hidden = false;
-      q("#media-mode").textContent = session.mode === "top" ? "当前仅调整顶层媒体" : "已启用 iframe 排除规则";
+      q("#media-mode").textContent = session.mode === "top" ? "当前仅调整顶层媒体" : [session.localOnly && "仅调整顶层和同源媒体", session.mode === "filter" && "已启用 iframe 排除规则"].filter(Boolean).join(" · ");
     }
     async function run(request, args) {
+      if (dialog.dataset.conflict) return;
       const command = registry.get(request);
       const id = command?.actionId ?? command?.id;
       const media = id === "media:list" || id === "media:rate";
@@ -977,7 +1000,7 @@ ${source}
     function open() {
       render();
       dialog.showModal();
-      search.focus();
+      (dialog.dataset.conflict ? q("#close") : search).focus();
     }
     let start2, dragged;
     orb.onpointerdown = (e) => {
@@ -1009,7 +1032,7 @@ ${source}
       if (!editor.hidden) populate();
     }
     q("#manage").onclick = () => view("manage", manage);
-    q("#settings").onclick = () => view("settings", () => showSettings(editor, store, { node, button, refresh, status }).catch((error) => status(error.message)));
+    q("#settings").onclick = () => view("settings", () => showSettings(editor, store, { node, button, refresh, status, localOnly: session.localOnly }).catch((error) => status(error.message)));
     q("#terminal").onclick = () => view("terminal", () => {
       editor.replaceChildren();
       const input = node(node(editor, "label", "命令 ID 或 eval: JavaScript"), "textarea");
@@ -1036,6 +1059,16 @@ ${source}
       parent.append(host);
       if (reopen) open();
     });
+  }
+
+  // src/start-top.js
+  async function startTop(createSession, definitions2 = definitions) {
+    const store = configStore(definitions2);
+    const config = await store.load();
+    const registry = createRegistry(definitions2, config);
+    if (isBlocked(location.href, config.blacklist)) return;
+    mountPanel(registry, store, createSession(config.blacklist, window, config.mediaScope));
+    return registry;
   }
 
   // src/core/frame-agent.js
@@ -1233,9 +1266,25 @@ ${source}
     if (count("navigating")) message += `，${count("navigating")} 个导航中`;
     return message + `；路径：端口 ${paths("port")} / 回退 ${paths("source")} / 不可用 ${paths("none")}`;
   }
+  function contact(child, frame, policy) {
+    let win;
+    try {
+      win = child.contentWindow;
+    } catch {
+    }
+    const source = { frame, win, state: win ? void 0 : "unsupported" };
+    if (win && policy.mode === "filter") {
+      const opaque = child.hasAttribute?.("sandbox") && !child.sandbox.contains("allow-same-origin");
+      const origin = opaque ? "" : httpOrigin(child.src);
+      if (!origin) source.state = "unverified";
+      else if (policy.excludes(origin)) source.state = "excluded";
+      else source.targetOrigin = origin;
+    }
+    return source;
+  }
   function createTopSession(blacklist, win = window, scope) {
     const policy = mediaPolicy(blacklist, scope);
-    const index = createMediaIndex(policy);
+    const index = createMediaIndex(policy, contact);
     const listedOrigins = /* @__PURE__ */ new WeakMap();
     const hint = referrerHints(blacklist);
     const session = {
@@ -1316,14 +1365,9 @@ ${source}
   }
 
   // src/main.js
-  async function start(definitions2 = definitions) {
+  async function start(definitions2) {
     if (window.top !== window.self) return startFrameAgent(window);
-    const store = configStore(definitions2);
-    const config = await store.load();
-    const registry = createRegistry(definitions2, config);
-    if (isBlocked(location.href, config.blacklist)) return;
-    mountPanel(registry, store, createTopSession(config.blacklist, window, config.mediaScope));
-    return registry;
+    return startTop(createTopSession, definitions2);
   }
   start().catch((error) => console.error("DOMARCHIA 启动失败", error));
 })();
