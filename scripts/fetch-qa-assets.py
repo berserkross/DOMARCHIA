@@ -1,4 +1,4 @@
-"""按 scripts/qa-assets.lock.json 下载/校验 Step 4 真机验收所需的资产。
+"""按 scripts/qa-assets.lock.json 下载或校验 Firefox 资产。Chrome 包由 qa_chrome.py 校验。
 
 用法：
     python scripts/fetch-qa-assets.py                 # 下载全部（已存在且校验通过则跳过）
@@ -62,25 +62,31 @@ def amo_file(slug, version):
 def main(argv):
     verify_only = "--verify" in argv
     wanted = [part for part in argv if not part.startswith("--")]
-    TARGET.mkdir(parents=True, exist_ok=True)
+    unknown = set(argv) - {"--verify", "firefox", "geckodriver", *LOCK["managers"]}
+    if unknown:
+        raise SystemExit("未知资产或参数 " + ", ".join(sorted(unknown)))
+    if not verify_only:
+        TARGET.mkdir(parents=True, exist_ok=True)
     failed = []
 
     if not wanted or "firefox" in wanted:
         spec = LOCK["firefox"]
         zip_path = TARGET / "firefox.zip"
-        if ensure("firefox.zip", spec["url"], spec["sha256"], verify_only):
-            if not verify_only:
-                with zipfile.ZipFile(zip_path) as archive:
-                    archive.extractall(TARGET / spec["extract_to"])
+        if not ensure("firefox.zip", spec["url"], spec["sha256"], verify_only):
+            failed.append("firefox.zip")
+        elif not verify_only:
+            with zipfile.ZipFile(zip_path) as archive:
+                archive.extractall(TARGET / spec["extract_to"])
 
     if not wanted or "geckodriver" in wanted:
         spec = LOCK["geckodriver"]
         zip_path = TARGET / "gecko.zip"
-        if ensure("gecko.zip", spec["url"], spec["sha256"], verify_only):
-            if not verify_only:
-                with zipfile.ZipFile(zip_path) as archive:
-                    for member in spec["extract"]:
-                        archive.extract(member, TARGET)
+        if not ensure("gecko.zip", spec["url"], spec["sha256"], verify_only):
+            failed.append("gecko.zip")
+        elif not verify_only:
+            with zipfile.ZipFile(zip_path) as archive:
+                for member in spec["extract"]:
+                    archive.extract(member, TARGET)
 
     for manager, spec in LOCK["managers"].items():
         if wanted and manager not in wanted:

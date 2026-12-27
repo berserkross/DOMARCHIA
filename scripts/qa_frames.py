@@ -1,18 +1,23 @@
-"""Two-origin browser checks for the exact installed DOMARCHIA distribution."""
+"""Loopback browser checks for the exact installed DOMARCHIA distribution."""
 
+import io
+import json
 import os
 import secrets
 import threading
 import time
+import wave
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
 from selenium.webdriver.common.by import By
 from selenium.webdriver.common.keys import Keys
+from selenium.webdriver.support.ui import Select
 
 
 TOP = "http://127.0.0.1:18764"
 CROSS = "http://127.0.0.1:18765"
+INNER = "http://127.0.0.1:18766"
 PROBE = Path(__file__).resolve().parents[1] / "artifacts/20261205-iframe-probe/probe.user.js"
 RELEASE_NAVIGATION = threading.Event()
 REPORTS = {}
@@ -31,6 +36,20 @@ PAGES = {
     "/media/nested": "<audio></audio>",
     "/media/cross": '<video preload="none" src="/PRIVATE_SRC"></video><audio></audio>',
     "/media/replaced": '<video id="replacement"></video>',
+    "/media/layers": f'<iframe id="outer" src="{CROSS}/media/outer"></iframe>',
+    "/media/outer": (
+        '<video></video><iframe id="same" src="/media/nested"></iframe>'
+        f'<iframe id="inner" src="{INNER}/media/nested"></iframe>'
+    ),
+    "/media/scope": (
+        '<video></video><iframe id="same" src="/media/same"></iframe>' + CROSS_FRAME
+        + '<iframe id="redirected" src="/media/redirect"></iframe>'
+    ),
+    "/media/play": f'<iframe id="cross" src="{CROSS}/media/playing"></iframe>',
+    "/media/playing": (
+        '<audio muted preload="auto" src="/media/silence.wav"></audio>'
+        '<button id="start" onclick="document.querySelector(\'audio\').play()">Start</button>'
+    ),
     "/media/controls": (
         f'<iframe id="no-scripts" sandbox src="{CROSS}/media/cross"></iframe>'
         f'<iframe id="opaque" sandbox="allow-scripts" src="{CROSS}/media/cross"></iframe>'
@@ -44,6 +63,12 @@ PAGES = {
 
 def fixture(raw_path):
     url = urlsplit(raw_path)
+    if url.path == "/media/silence.wav":
+        buffer = io.BytesIO()
+        with wave.open(buffer, "wb") as stream:
+            stream.setparams((1, 2, 8000, 0, "NONE", ""))
+            stream.writeframes(bytes(60 * 8000 * 2))
+        return buffer.getvalue(), "audio/wav"
     if url.path == "/identity/probe.user.js":
         return PROBE.read_bytes(), "application/javascript"
     if url.path == "/media/slow":
@@ -198,8 +223,7 @@ class FrameChecks:
 
         self.stage("target-selection")
         value = self.shadow('#results input[type="number"]')
-        value.clear()
-        value.send_keys("1.5")
+        self.qa.type_shadow(self.driver, value, "1.5", replace=True)
         assert value.get_property("value") == "1.5"
         selected = self.observed["selected"] = []
         for number, kind, expected in [
@@ -282,6 +306,187 @@ class FrameChecks:
             RELEASE_NAVIGATION.set()
         self.passed()
 
+    def playing_rate(self):
+        self.stage("playing-rate")
+        driver = self.driver
+        driver.get(TOP + "/media/play")
+        self.wait(lambda: self.qa.find_root(driver), "player-panel")
+        driver.switch_to.frame(driver.find_element(By.ID, "cross"))
+        try:
+            driver.find_element(By.ID, "start").click()
+            self.wait(lambda: driver.execute_script("""
+                const m = document.querySelector('audio');
+                return !m.paused && m.currentTime > 0 && m.duration === 60;
+            """), "media-playing")
+        finally:
+            driver.switch_to.default_content()
+        self.qa.click_shadow(driver, "#orb")
+        self.command("媒体列表", "找到 1 个")
+        assert "音频 · 1:00 · 播放中" in self.shadow("#media-targets label").text
+        _, rows = self.command("媒体倍速", "已调整 1 个")
+        assert rows[0]["state"] == "ack" and rows[0]["path"] == "port", rows
+        driver.switch_to.frame(driver.find_element(By.ID, "cross"))
+        try:
+            sample = driver.execute_async_script("""
+                const done = arguments[0], m = document.querySelector('audio');
+                const start = performance.now(), media = m.currentTime;
+                setTimeout(() => {
+                    const elapsed = (performance.now() - start) / 1000;
+                    done({elapsed, advanced: m.currentTime - media, rate: m.playbackRate, paused:m.paused});
+                }, 1200);
+            """)
+        finally:
+            driver.switch_to.default_content()
+        self.observed["playing"] = sample
+        assert sample["rate"] == 2 and not sample["paused"], sample
+        assert 1.6 <= sample["advanced"] / sample["elapsed"] <= 2.4, sample
+        self.passed()
+
+    def nested_boundary(self):
+        self.stage("nested-boundary")
+        self.open_page("/media/layers")
+        self.wait(lambda: self.in_frame(["outer", "inner"], "return !!document.querySelector('audio')"),
+                  "inner-ready")
+        _, rows = self.command("媒体列表", "找到 2 个")
+        assert rows == [{"frame": "1", "path": "port", "state": "ack", "count": "2"}], rows
+        self.command("媒体倍速", "已调整 2 个")
+        rates = [self.in_frame(path, "return document.querySelector('video,audio').playbackRate")
+                 for path in [["outer"], ["outer", "same"], ["outer", "inner"]]]
+        packets = self.in_frame(["outer", "inner"], "return window.__qaPackets")
+        assert rates == [2, 2, 1] and packets == [], (rates, packets)
+        # Independent read-only page probe on our fixture, after verifying no
+        # product request reached the second cross-origin boundary.
+        visibility = self.driver.execute_async_script("""
+            const [origin, done] = arguments;
+            const child = window.frames[0].frames[1];
+            let canReadElement = false;
+            try { canReadElement = !!child.frameElement; } catch {}
+            const channel = new MessageChannel(), nonce = 'c'.repeat(32);
+            function finish(count) {
+              clearTimeout(timer);
+              channel.port1.close();
+              done({canReadElement, count});
+            }
+            const timer = setTimeout(() => finish(null), 2000);
+            channel.port1.onmessage = ({data}) => {
+              if (data?.ok && data.nonce === nonce && data.type === 'media:list:result')
+                finish(data.items.length);
+            };
+            child.postMessage({ns:'domarchia', v:1, type:'media:list', nonce}, origin, [channel.port2]);
+        """, INNER)
+        after = self.in_frame(["outer", "inner"], "return window.__qaPackets")
+        self.observed["layers"] = {"rates": rates, "inner_packets": packets, "page_probe": visibility,
+                                   "after_probe": after}
+        assert visibility == {"canReadElement": False, "count": 1} and after == ["media:list"], (visibility, after)
+        self.passed()
+
+    def settings(self):
+        self.qa.click_shadow(self.driver, "#settings")
+        self.wait(lambda: self.shadow("#scope-mode").is_displayed(), "media-settings")
+
+    def save_scope(self, mode, exclude=None):
+        Select(self.shadow("#scope-mode")).select_by_value(mode)
+        if exclude is not None:
+            field = self.shadow("#scope-exclude")
+            self.qa.type_shadow(self.driver, field, exclude, replace=True)
+            assert field.get_property("value") == exclude
+        self.qa.click_named(self.driver, "保存媒体范围")
+        self.wait(lambda: "媒体范围已保存" in self.shadow("#scope-feedback").text, "scope-save")
+
+    def scope_checks(self):
+        driver = self.driver
+        self.stage("scope-inherited")
+        self.settings()
+        self.save_scope("filter")
+        self.open_page("/media/top")
+        assert "已启用" in self.shadow("#media-mode").text
+        output, rows = self.command("媒体列表", "找到 3 个")
+        # An excluded subtree isn't enumerated, so its nested audio consumes no frame ID.
+        assert [(r["frame"], r["state"]) for r in rows] == [("1", "excluded"), ("2", "ack")], (output, rows)
+        _, rows = self.command("媒体倍速", "已调整 3 个")
+        actual = self.rates()
+        self.observed["inherited"] = {"rates": actual, "paths": rows}
+        assert actual == [2, 1, 1, 2, 2] and rows[1]["path"] == "port", (actual, rows)
+        self.passed()
+
+        self.stage("scope-navigation")
+        self.shadow('#media-targets [data-frame="2"] input[data-kind="video"]').click()
+        driver.execute_script("document.querySelector('#cross').src = arguments[0]", INNER + "/media/replaced")
+        self.wait(lambda: self.in_frame(["cross"], "return !!document.querySelector('#replacement')"), "new-site")
+        output, rows = self.command("媒体倍速", "已调整 0 个")
+        received = self.in_frame(["cross"], "return [window.__qaPackets, document.querySelector('video').playbackRate]")
+        self.observed["new_origin"] = {"received": received, "paths": rows, "message": output}
+        assert "1 个目标已失效" in output and received == [[], 1] and not rows, (output, received, rows)
+        self.passed()
+
+        self.stage("scope-filter")
+        self.settings()
+        field = self.shadow("#editor textarea")
+        self.qa.type_shadow(driver, field, "*://*/blocked", replace=True)
+        self.qa.click_named(driver, "保存黑名单")
+        self.wait(lambda: "黑名单已保存" in self.shadow("output").text, "startup-save")
+        self.save_scope("filter", CROSS)
+        if os.environ.get("DOMARCHIA_QA_SCREENSHOT") == "1":
+            assert driver.current_url == TOP + "/media/top"
+            driver.execute_script("arguments[0].scrollIntoView({block:'center'})", self.shadow("#editor fieldset"))
+            assert driver.save_screenshot(str(self.qa.OUT / (self.result["manager"] + "-scope.png")))
+        self.open_page("/media/scope")
+        self.command("媒体列表", "找到 3 个")
+        _, rows = self.command("媒体倍速", "已调整 3 个")
+        actual = self.rates()
+        packets = self.in_frame(["cross"], "return window.__qaPackets")
+        self.observed["excluded"] = {"rates": actual, "paths": rows, "packets": packets}
+        assert rows[0]["state"] == "excluded" and rows[0]["path"] == "none", rows
+        assert actual == [2, 2, 2, 1, 1] and packets == [], (actual, packets)
+        self.passed()
+
+        self.stage("scope-redirect")
+        received = self.in_frame(["redirected"], """
+            return [location.origin, window.__qaPackets, document.querySelector('video').playbackRate];
+        """)
+        self.observed["redirect"] = {"received": received, "path": rows[1]}
+        assert rows[1]["state"] == "unverified" and rows[1]["path"] == "port", rows
+        assert received == [CROSS, [], 1], received
+        self.passed()
+
+        self.stage("scope-invalid")
+        self.settings()
+        field = self.shadow("#scope-exclude")
+        assert field.get_property("value") == CROSS
+        self.qa.type_shadow(driver, field, "invalid/path", replace=True)
+        self.qa.click_named(driver, "保存媒体范围")
+        self.wait(lambda: "第 1 条" in self.shadow("#scope-feedback").text, "invalid-rule")
+        self.passed()
+
+        self.stage("scope-top")
+        self.save_scope("top")
+        self.open_page("/media/top")
+        assert "仅调整顶层" in self.shadow("#media-mode").text
+        self.command("媒体列表", "找到 1 个")
+        _, rows = self.command("媒体倍速", "已调整 1 个")
+        actual = self.rates()
+        packets = self.in_frame(["cross"], "return window.__qaPackets")
+        self.observed["top_only"] = {"rates": actual, "paths": rows, "packets": packets}
+        assert rows == [] and actual == [2, 1, 1, 1, 1] and packets == [], (actual, rows, packets)
+        self.passed()
+
+        self.stage("scope-restore")
+        self.settings()
+        assert self.shadow("#scope-exclude").get_property("value") == CROSS
+        legacy = json.dumps({"schemaVersion": 1, "commands": [], "blacklist": []})
+        self.qa.type_shadow(driver, self.shadow("#backup-json"), legacy, replace=True)
+        assert self.shadow("#backup-json").get_property("value") == legacy
+        self.qa.click_named(driver, "用以上 JSON 替换全部配置")
+        self.wait(lambda: "完整配置已恢复" in self.shadow("output").text, "scope-restore")
+        self.open_page("/media/top")
+        assert not self.shadow("#media-mode").is_displayed()
+        self.command("媒体列表", "找到 5 个")
+        self.command("媒体倍速", "已调整 5 个")
+        actual = self.rates()
+        assert actual == [2, 2, 2, 2, 2], actual
+        self.observed["restored"] = actual
+        self.passed()
+
     def world_probe(self):
         # Install the frozen diagnostic script last. It is never bundled with
         # DOMARCHIA or present during any of the product behavior checks.
@@ -326,4 +531,7 @@ class FrameChecks:
     def run(self):
         self.media_checks()
         self.controls()
+        self.playing_rate()
+        self.nested_boundary()
+        self.scope_checks()
         self.world_probe()

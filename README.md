@@ -100,7 +100,7 @@ esbuild 输出可读的 ES2020 单文件，产物必须小于 1,800,000 字节�
 
 当前 **33 项测试**，覆盖命令注册与停用、配置导入与存储、黑名单、敏感动作逐次确认、代理请求校验、跨源端口、沙箱限制、超时分类、目标选择、导航失效、媒体范围和受限投递。
 
-开发基线是 Node 22（见 `.nvmrc`）和 pnpm 9，与 CI 一致。若本机 pnpm 12 报 `ERR_PNPM_IGNORED_BUILDS`，可用 `pnpm install --frozen-lockfile --ignore-scripts --config.strictDepBuilds=false` 仅本次跳过安装脚本，随后运行上面的构建与检查。真机验收所用的浏览器与三种管理器版本冻结在 `scripts/qa-assets.lock.json`，重建用 `python scripts/fetch-qa-assets.py`。
+开发基线是 Node 22（见 `.nvmrc`）和 pnpm 9，与 CI 一致。若本机 pnpm 12 报 `ERR_PNPM_IGNORED_BUILDS`，可用 `pnpm install --frozen-lockfile --ignore-scripts --config.strictDepBuilds=false` 仅本次跳过安装脚本，随后运行上面的构建与检查。Firefox、geckodriver 和各管理器版本冻结在 `scripts/qa-assets.lock.json`。用 `python scripts/fetch-qa-assets.py` 重建 Firefox 资产。Chrome 用系统安装的版本与匹配的驱动，验收脚本会核对两个 MV3 包。详见[真机复现说明](docs/handoff-dsh.md)。
 
 CI 与本地跑同样的四项检查。`pnpm check:docs` 核对 README 里的版本号、一键安装链接、测试数量、相对路径和 pnpm 命令。
 
@@ -111,7 +111,7 @@ GitHub 的语言统计按文件后缀判定，`dist/` 的产物与 `src/` 算同
 ### 发布
 
 1. **同时改三处版本号**：`scripts/header.txt` 的 `@version`、`package.json` 的 `version`、本文件标题的 `· vX.Y.Z`。`check:docs` 会校验三者一致。
-2. 跑 `pnpm build`、`pnpm check:dist`、`pnpm check:docs`、`node --test`，全绿后由获授权的发布者用同一产物跑三款管理器验收。
+2. 跑 `pnpm build`、`pnpm check:dist`、`pnpm check:docs`、`node --test`，全绿后由获授权的发布者用同一产物跑 Firefox 和 Chrome 的管理器验收。
 3. 提交并推送 `main`，确认对应提交的 CI 通过，再打 `vX.Y.Z` 标签。
 4. 建 Release，上传 `dist/domarchia.user.js` 并注明 SHA-256。核对附件和 `main` 安装链接与验收产物一致。
 

@@ -55,8 +55,10 @@ GitHub Actions 检查构建、产物一致性、文档一致性与 Node 测试�
 
 - 仓库：`E:\Users\Ibash\Documents\ChatGPT\DOMARCHIA`，默认分支 `main`。
 - 验收资产在 `tmp/20261203-step4/`（已被 git 忽略，不入库）：Firefox 163.0a1 Nightly（build 20261202095609）、geckodriver 0.36.0、Tampermonkey 5.5.0、Violentmonkey 2.50.0、ScriptCat 1.5.2 的 XPI。
-- 在已安装 Selenium 的 Python 环境运行 `python scripts/qa-step4.py`。默认逐个验证三种管理器，也可指定其一。`DOMARCHIA_HEADFUL=1` 对全部管理器显示浏览器窗口，`DOMARCHIA_SC_HEADFUL=1` 只对 ScriptCat 显示。双源测试使用本机 18764、18765 两个端口。
-- 资产与运行结果分离。设置 `DOMARCHIA_QA_OUTPUT` 指向本轮专用草稿目录，未设置时默认使用 `tmp/qa-step4/`。该目录包含临时浏览器配置和原始日志。正式记录只保留脱敏结果和本地测试页截图。用 `python scripts/qa-step4.py --summary` 复核结果与当前产物是否匹配。
+- 在已安装 Selenium 的 Python 环境运行 `python -B scripts/qa-step4.py`，依次验证三款 Firefox 管理器，也可单独指定其一。`DOMARCHIA_HEADFUL=1` 对全部管理器显示浏览器窗口，`DOMARCHIA_SC_HEADFUL=1` 只对 Firefox ScriptCat 显示。三源测试使用本机 18764、18765、18766 三个端口，同一时刻只跑一套。运行前确认这些端口空闲。
+- 用 `python -B scripts/qa-step4.py --chrome` 运行系统 Chrome 和锁定的 Violentmonkey、ScriptCat MV3 包。ChromeDriver 需匹配本机 Chrome，可用 `DOMARCHIA_CHROMEDRIVER` 指定路径。脚本从官方 GitHub Release 下载并核对 ZIP，使用全新配置，在扩展管理页启用开发者模式和「允许运行用户脚本」并回读 API。不会启动日常配置。无网时把同一份 ZIP 放在验收输出的 `chrome/` 下，分别命名为 `violentmonkey-chrome.zip` 和 `scriptcat-chrome.zip`。
+- 资产与运行结果分离。两次验收都用相同的 `DOMARCHIA_QA_OUTPUT` 指向本轮专用草稿目录，未设置时默认使用 `tmp/qa-step4/`。Chrome 记录单独写入其 `chrome/` 子目录。启用 `DOMARCHIA_QA_SCREENSHOT=1` 可保存本地测试页截图。不要复用已授权的日常浏览器配置，不提交原始目录、日志或扩展程序包。
+- 用 `python -B scripts/qa-step4.py --summary` 和 `python -B scripts/qa-step4.py --chrome --summary` 分别检查结果。源码与脚本提交后用 `python -B scripts/qa-step4.py --evidence` 在草稿目录生成五组脱敏记录 `results.json`。它会检查实际产物与验收套件的 SHA-256、用例完整性、管理器版本、执行环境探针及新配置。人工复核记录与截图后再归档。验收工具的离线回归命令为 `python -B tests/qa_tools_test.py`。
 - 资产版本冻结在 `scripts/qa-assets.lock.json`（Firefox 163.0a1 build 20261202095609、geckodriver 0.36.0、Tampermonkey 5.5.0、Violentmonkey 2.50.0、ScriptCat 1.5.2），每项带 sha256。重建：`python scripts/fetch-qa-assets.py`；只校验：`python scripts/fetch-qa-assets.py --verify`。不要用 latest，浏览器升级会让 `about:addons` 的 DOM 变。
 - Node 基线 22（见 `.nvmrc`），与 CI 一致；本机 24 也能跑，但以 22 为准。
 

@@ -1,6 +1,18 @@
 {
   "note": "Step 4 真机验收所用的浏览器、驱动与三种用户脚本管理器。版本与 sha256 均冻结；不要用 latest。",
   "target_dir": "tmp/20261203-step4",
+  "chrome_managers": {
+    "violentmonkey": {
+      "version": "2.50.0",
+      "url": "https://github.com/violentmonkey/violentmonkey/releases/download/v2.50.0/Violentmonkey-mv3-v2.50.0.zip",
+      "sha256": "72f1de5a2edc4bc3cd3b3ca06c2b3631cdde4f06f8ed9e8b2b565bf77258b36c"
+    },
+    "scriptcat": {
+      "version": "1.5.2",
+      "url": "https://github.com/scriptscat/scriptcat/releases/download/v1.5.2/scriptcat-v1.5.2-chrome.zip",
+      "sha256": "72615ddc91aae40d9e4d36b44cf3ae27c69e94a3db81e44857eaa2f168748390"
+    }
+  },
   "firefox": {
     "version": "163.0a1",
     "build_id": "20261202095609",

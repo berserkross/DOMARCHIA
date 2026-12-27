@@ -15,20 +15,26 @@ from pathlib import Path
 
 from selenium import webdriver
 from selenium.common.exceptions import NoSuchElementException, WebDriverException
+from selenium.webdriver.common.action_chains import ActionChains
 from selenium.webdriver.common.by import By
 from selenium.webdriver.common.keys import Keys
 from selenium.webdriver.firefox.service import Service
 from selenium.webdriver.support.ui import Select
 
+import qa_evidence
+
 
 BASE = Path(__file__).resolve().parent.parent
-HARNESS = BASE / "tmp" / "20261203-step4"
+HARNESS = BASE / qa_evidence.LOCK["target_dir"]
+CHROME = "--chrome" in sys.argv
 OUT = Path(os.environ.get("DOMARCHIA_QA_OUTPUT", BASE / "tmp" / "qa-step4")).resolve()
+if CHROME:
+    OUT = OUT / "chrome"
 DIST = BASE / "dist" / "domarchia.user.js"
 SERVER_URL = "http://127.0.0.1:18764"
 INSTALL_URL = SERVER_URL + "/install"
 TEST_URL = SERVER_URL + "/test"
-MANAGERS = ("tampermonkey", "violentmonkey", "scriptcat")
+MANAGERS = qa_evidence.MANAGERS["chrome" if CHROME else "firefox"]
 BEHAVIORS = (
     "installed-top",
     "iframe",
@@ -42,7 +48,9 @@ BEHAVIORS = (
     "fullscreen",
     "passive-blacklist", "media-no-ui", "media-list", "referrer-path",
     "same-rate", "nested-rate", "cross-rate", "target-selection",
-    "stale", "sandbox-controls", "navigating", "world-probe",
+    "stale", "sandbox-controls", "navigating", "world-probe", "playing-rate", "nested-boundary",
+    "scope-navigation",
+    "scope-inherited", "scope-filter", "scope-redirect", "scope-invalid", "scope-top", "scope-restore",
 )
 INSTALL_TIMEOUT = 30
 PAGE_TIMEOUT = 30
@@ -76,6 +84,12 @@ class Handler(BaseHTTPRequestHandler):
             body, mime = DIST.read_bytes(), "application/javascript"
         elif path == "/install":
             body, mime = b'<a id="install" href="/domarchia.user.js">Install DOMARCHIA</a>', "text/html"
+        elif path == "/media/redirect":
+            self.send_response(302)
+            self.send_header("Location", "http://127.0.0.1:18765/media/cross")
+            self.send_header("Cache-Control", "no-store")
+            self.end_headers()
+            return
         elif path.startswith(("/media/", "/identity/")) or path == "/blocked":
             from qa_frames import fixture
             body, mime = fixture(self.path)
@@ -86,6 +100,7 @@ class Handler(BaseHTTPRequestHandler):
 
         self.send_response(200)
         self.send_header("Content-Type", mime + "; charset=utf-8")
+        self.send_header("Content-Length", str(len(body)))
         self.send_header("Cache-Control", "no-store")
         self.end_headers()
         self.wfile.write(body)
@@ -102,11 +117,6 @@ class Handler(BaseHTTPRequestHandler):
 
     def log_message(self, *_args):
         return
-
-
-if "--summary" not in sys.argv:
-    SERVER = ThreadingHTTPServer(("127.0.0.1", 18764), Handler)
-    threading.Thread(target=SERVER.serve_forever, daemon=True).start()
 
 
 class StageFailure(RuntimeError):
@@ -378,7 +388,7 @@ def click_install_controls(driver, result=None):
             try:
                 driver.switch_to.window(handle)
                 page_url = safe_url(driver)
-                if not page_url.startswith("moz-extension:"):
+                if not page_url.startswith(("moz-extension:", "chrome-extension:")):
                     continue
                 if not re.search(r"confirm|ask|install", page_url, re.I):
                     continue
@@ -927,6 +937,8 @@ def make_driver(manager, profile):
         raise StageFailure("browser", "Firefox not found: %s" % binary)
     if not extension.exists():
         raise StageFailure("browser", "XPI not found: %s" % extension)
+    if hashlib.sha256(extension.read_bytes()).hexdigest() != qa_evidence.LOCK["managers"][manager]["sha256"]:
+        raise StageFailure("browser", manager + " XPI SHA-256 mismatch")
 
     environment = {
         **os.environ,
@@ -1025,6 +1037,22 @@ def click_shadow(driver, selector):
     shadow_query(driver, selector).click()
 
 
+def type_shadow(driver, field, *keys, replace=False):
+    # ChromeDriver may report an input in a closed shadow tree as non-interactable.
+    # Send real keyboard actions to the focused control, then verify its value.
+    if driver.capabilities["browserName"] == "chrome":
+        driver.execute_script("arguments[0].scrollIntoView({block:'center'})", field)
+        field.click()
+        actions = ActionChains(driver)
+        if replace:
+            actions.key_down(Keys.CONTROL).send_keys("a").key_up(Keys.CONTROL).send_keys(Keys.BACKSPACE)
+        actions.send_keys(*keys).perform()
+    else:
+        if replace:
+            field.clear()
+        field.send_keys(*keys)
+
+
 def click_named(driver, label):
     root = find_root(driver)
     if root is None:
@@ -1046,6 +1074,8 @@ def mark(result, stage):
 def run_behaviors(driver, result):
     result["passed"] = []
     wait_for_root_after_reload(driver, result)
+    if CHROME:
+        result["installation"] = {"status": "installed-behavior-probe"}
     result["passed"].append("installed-top")
 
     mark(result, "iframe")
@@ -1094,7 +1124,7 @@ def run_behaviors(driver, result):
 
     mark(result, "sandbox")
     click_shadow(driver, "#terminal")
-    shadow_query(driver, "#editor textarea").send_keys("eval: return 37")
+    type_shadow(driver, shadow_query(driver, "#editor textarea"), "eval: return 37")
     click_named(driver, "运行命令")
     click_shadow(driver, "#allow")
     wait_until(driver, lambda: shadow_query(driver, "output").text == "37", 10, "sandbox")
@@ -1113,7 +1143,7 @@ def run_behaviors(driver, result):
     mark(result, "blacklist")
     click_shadow(driver, "#settings")
     field = shadow_query(driver, "#editor textarea")
-    field.send_keys(Keys.END, Keys.ENTER, "*://*/blocked", Keys.ENTER, SERVER_URL, Keys.ENTER)
+    type_shadow(driver, field, Keys.END, Keys.ENTER, "*://*/blocked", Keys.ENTER, SERVER_URL, Keys.ENTER)
     patterns = field.get_property("value").splitlines()
     assert "*://*/blocked" in patterns and SERVER_URL in patterns, patterns
     click_named(driver, "保存黑名单")
@@ -1150,10 +1180,38 @@ def run_behaviors(driver, result):
     result["passed"].append("fullscreen")
 
 
+def install_firefox(driver, extension, reusable, profile, result):
+    with zipfile.ZipFile(extension) as xpi:
+        version = json.loads(xpi.read("manifest.json"))["version"]
+    caps = driver.capabilities
+    result["environment"] = {
+        "firefox": caps["browserVersion"],
+        "build_id": caps.get("moz:buildID"),
+        "geckodriver": caps.get("moz:geckodriverVersion"),
+        "headless": caps.get("moz:headless"),
+        "manager_version": version,
+        "fresh_profile": not reusable,
+    }
+
+    addon_id = reusable_addon_id(profile) if reusable else None
+    if addon_id:
+        print("EXTENSION_PREINSTALLED", addon_id)
+    else:
+        try:
+            addon = driver.install_web_extension(str(extension), permanent=True)
+            addon_id = str(getattr(addon, "id", addon))
+        except WebDriverException:
+            addon_id = reusable_addon_id(profile) if reusable else None
+            if not addon_id:
+                raise
+    return addon_id
+
+
 def run_manager(manager):
     result = {
         "manager": manager,
         "sha256": hashlib.sha256(DIST.read_bytes()).hexdigest(),
+        "suite_sha256": qa_evidence.suite_digest(),
         "started_at": now(),
         "status": "failed",
         "failed_stage": None,
@@ -1177,14 +1235,18 @@ def run_manager(manager):
             try:
                 # A pre-granted profile (e.g. ScriptCat's optional permissions
                 # already authorized by hand) can be reused instead of a tempdir.
-                reusable = os.environ.get("DOMARCHIA_PROFILE_DIR")
+                reusable = None if CHROME else os.environ.get("DOMARCHIA_PROFILE_DIR")
                 if reusable:
                     profile = Path(reusable)
                     profile.mkdir(parents=True, exist_ok=True)
                 else:
                     profile = Path(tempfile.mkdtemp(prefix="profile-%s-" % manager, dir=str(OUT)))
                 result["profile"] = str(profile)
-                driver, service, extension = make_driver(manager, profile)
+                if CHROME:
+                    import qa_chrome
+                    driver, service, extension = qa_chrome.make_chrome(profile, OUT, HEADFUL, manager)
+                else:
+                    driver, service, extension = make_driver(manager, profile)
 
                 try:
                     firefox_pid = int(driver.capabilities.get("moz:processID") or 0)
@@ -1195,40 +1257,27 @@ def run_manager(manager):
                 except AttributeError:
                     geckodriver_pid = None
 
-                with zipfile.ZipFile(extension) as xpi:
-                    version = json.loads(xpi.read("manifest.json"))["version"]
-                caps = driver.capabilities
-                result["environment"] = {
-                    "firefox": caps["browserVersion"],
-                    "build_id": caps.get("moz:buildID"),
-                    "geckodriver": caps.get("moz:geckodriverVersion"),
-                    "headless": caps.get("moz:headless"),
-                    "manager_version": version,
-                    "fresh_profile": not reusable,
-                }
-
-                addon_id = reusable_addon_id(profile) if reusable else None
-                if addon_id:
-                    print("EXTENSION_PREINSTALLED", addon_id)
+                mark(result, "manager-install")
+                if CHROME:
+                    addon_id = qa_chrome.install_manager(driver, extension, result, HEADFUL)
                 else:
-                    try:
-                        addon = driver.install_web_extension(str(extension), permanent=True)
-                        addon_id = str(getattr(addon, "id", addon))
-                    except WebDriverException:
-                        addon_id = reusable_addon_id(profile) if reusable else None
-                        if not addon_id:
-                            raise
+                    addon_id = install_firefox(driver, extension, reusable, profile, result)
+                    open_storage_probe(driver, manager, addon_id)
                 result["extension_id"] = addon_id
                 print("EXTENSION_INSTALLED", addon_id)
-                open_storage_probe(driver, manager, addon_id)
 
                 driver.switch_to.new_window("tab")
                 driver.get(INSTALL_URL)
                 driver.find_element(By.ID, "install").click()
-                if not poll_installation(driver, result):
+                if CHROME:
+                    if not click_install_controls(driver, result):
+                        raise StageFailure("userscript-install", manager + " confirmation unavailable")
+                    driver.switch_to.window(safe_handles(driver)[0])
+                    driver.switch_to.new_window("tab")
+                elif not poll_installation(driver, result):
                     raise StageFailure("userscript-install", "manager storage did not contain DOMARCHIA")
 
-                if manager == "scriptcat" and not grant_scriptcat_permissions(driver, addon_id, result):
+                if not CHROME and manager == "scriptcat" and not grant_scriptcat_permissions(driver, addon_id, result):
                     raise StageFailure("scriptcat-permissions", "optional permissions were not granted")
 
                 driver.switch_to.default_content()
@@ -1239,6 +1288,8 @@ def run_manager(manager):
                     raise StageFailure("coverage", "incomplete or duplicate behavior set")
                 if hashlib.sha256(DIST.read_bytes()).hexdigest() != result["sha256"]:
                     raise StageFailure("distribution", "distribution changed during acceptance")
+                if qa_evidence.suite_digest() != result["suite_sha256"]:
+                    raise StageFailure("coverage", "suite changed during acceptance")
                 result["status"] = "passed"
                 print(manager, "%d/%d PASS" % (len(result["passed"]), len(BEHAVIORS)))
             except StageFailure as exc:
@@ -1315,7 +1366,13 @@ def main():
         raise SystemExit("dist/domarchia.user.js not found: %s" % DIST)
 
     OUT.mkdir(parents=True, exist_ok=True)
-    unknown = set(sys.argv[1:]) - set(MANAGERS) - {"--summary"}
+    if sys.argv[1:] == ["--evidence"]:
+        try:
+            qa_evidence.export_results(OUT, DIST, BEHAVIORS)
+        except (ValueError, KeyError, TypeError) as exc:
+            raise SystemExit("无法归档验收结果 " + str(exc)) from exc
+        return
+    unknown = set(sys.argv[1:]) - set(MANAGERS) - {"--summary", "--chrome"}
     if unknown:
         raise SystemExit("未知参数 " + ", ".join(sorted(unknown)))
     selected = [manager for manager in sys.argv[1:] if manager in MANAGERS]
@@ -1325,8 +1382,12 @@ def main():
             raise SystemExit("缺少所选管理器的验收记录")
         digest = hashlib.sha256(DIST.read_bytes()).hexdigest()
         for item in existing:
+            if CHROME != ("chrome" in item.get("environment", {})) and item.get("status") == "passed":
+                raise SystemExit("验收记录与当前浏览器不符")
             if item.get("sha256") != digest:
                 raise SystemExit("验收记录与当前产物不符")
+            if item.get("suite_sha256") != qa_evidence.suite_digest():
+                raise SystemExit("验收记录与当前测试套件不符")
             if item.get("status") == "passed" and sorted(item.get("passed", [])) != sorted(BEHAVIORS):
                 raise SystemExit("验收记录未覆盖当前用例")
         write_summary(existing)
@@ -1336,16 +1397,18 @@ def main():
         selected = list(MANAGERS)
 
     results = []
-    second = ThreadingHTTPServer(("127.0.0.1", 18765), Handler)
-    threading.Thread(target=second.serve_forever, daemon=True).start()
+    servers = []
     try:
+        for port in (18764, 18765, 18766):
+            server = ThreadingHTTPServer(("127.0.0.1", port), Handler)
+            threading.Thread(target=server.serve_forever, daemon=True).start()
+            servers.append(server)
         for manager in selected:
             results.append(run_manager(manager))
     finally:
-        second.shutdown()
-        second.server_close()
-        SERVER.shutdown()
-        SERVER.server_close()
+        for server in servers:
+            server.shutdown()
+            server.server_close()
 
     write_summary(results)
     print("EVIDENCE", OUT)
