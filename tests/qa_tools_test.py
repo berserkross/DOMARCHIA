@@ -132,6 +132,49 @@ class DriverTools(unittest.TestCase):
             self.assertNotIn("world-probe", config["BEHAVIORS"])
             self.assertEqual(len(set(config["BEHAVIORS"])), len(config["BEHAVIORS"]))
 
+    def test_install_only_accepts_complete_affirmative_labels(self):
+        label = self.tools["install_label"]
+        button = Mock()
+        button.get_attribute.return_value = None
+        for text in ("Install", "Reinstall", "Update Script", "  Install\nScript  ",
+                     "INSTALL THIS SCRIPT", "安装", "重装", "更新脚本", "重新安装用户脚本"):
+            with self.subTest(text=text):
+                button.text = text
+                self.assertTrue(label(button))
+        for text in ("Close and do not check for updates", "Not now", "Uninstall",
+                     "Update all scripts", "Check for updates", "Cancel installation",
+                     "Do not install", "Allow", "Add", "Enable", "取消安装", "关闭且不再检查更新", ""):
+            with self.subTest(text=text):
+                button.text = text
+                self.assertFalse(label(button))
+        button.get_attribute.side_effect = {"value": "Update", "title": "Other"}.get
+        self.assertEqual(label(button), "Update")
+        button.text = "Close"
+        self.assertFalse(label(button))
+
+    def test_scriptcat_update_skips_close_even_when_its_tooltip_mentions_updates(self):
+        click = self.tools["click_install_controls"]
+        driver = Mock()
+        driver.window_handles = ["scriptcat"]
+        driver.current_url = "moz-extension://fresh/src/install.html"
+        close, hidden, disabled, update = Mock(), Mock(), Mock(), Mock()
+        close.text = "Close"
+        close.get_attribute.side_effect = {"title": "Do not check for updates"}.get
+        for control in (hidden, disabled, update):
+            control.text = "Update Script"
+            control.get_attribute.return_value = None
+        hidden.is_displayed.return_value = False
+        disabled.is_enabled.return_value = False
+        driver.find_elements.side_effect = lambda by, _: (
+            [close, hidden, disabled, update] if by == "css selector" else []
+        )
+        with contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(click(driver), driver.current_url)
+        for control in (close, hidden, disabled):
+            control.click.assert_not_called()
+        update.click.assert_called_once_with()
+        driver.execute_script.assert_not_called()
+
     def test_scriptcat_closed_confirmation_reopens_its_storage_context(self):
         poll = self.tools["poll_installation"]
         driver = Mock()

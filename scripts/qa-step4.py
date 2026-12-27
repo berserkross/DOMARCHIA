@@ -398,6 +398,24 @@ def page_digest(driver):
         return {"error": repr(exc)}
 
 
+def install_label(control):
+    """Accept the complete displayed action, never keywords in a tooltip."""
+    label = (control.text or "").strip()
+    for attr in ("value", "aria-label", "title"):
+        if label:
+            break
+        label = (control.get_attribute(attr) or "").strip()
+    label = " ".join(label.split())
+    if re.fullmatch(
+        r"(?:install|reinstall|update)(?: (?:this |user ?)?script)?|"
+        r"(?:安装|重装|重新安装|更新)(?:(?:此|用户)?脚本)?",
+        label,
+        re.I,
+    ):
+        return label
+    return ""
+
+
 def click_install_controls(driver, result=None):
     """Click the install button and return the actual confirmation URL or False.
 
@@ -417,52 +435,19 @@ def click_install_controls(driver, result=None):
                 if not re.search(r"confirm|ask|install", page_url, re.I):
                     continue
 
-                for control_id in ("confirm", "install"):
-                    found = driver.find_elements(By.ID, control_id)
-                    if not found:
-                        continue
-                    button = found[0]
-                    try:
-                        if button.is_enabled():
-                            button.click()
-                            say("CONFIRM_CLICKED", page_url, "#" + control_id)
-                            return page_url
-                    except WebDriverException:
-                        try:
-                            driver.execute_script("arguments[0].click();", button)
-                            say("CONFIRM_CLICKED_JS", page_url, "#" + control_id)
-                            return page_url
-                        except WebDriverException:
-                            pass
-
                 controls = driver.find_elements(
                     By.CSS_SELECTOR,
-                    "button,input[type=button],input[type=submit],a[role=button],[role=button]",
+                    "#confirm,#install,button,input[type=button],input[type=submit],[role=button]",
                 )
                 for control in controls:
                     try:
-                        label = " ".join(
-                            part
-                            for part in (
-                                control.text,
-                                control.get_attribute("value"),
-                                control.get_attribute("aria-label"),
-                                control.get_attribute("title"),
-                            )
-                            if part
-                        ).strip()
-                        if not (
-                            control.is_displayed()
-                            and control.is_enabled()
-                            and re.search(
-                                r"install|confirm|reinstall|update|allow|enable|add|安装|确认|允许|启用|添加",
-                                label,
-                                re.I,
-                            )
-                        ):
+                        if not control.is_displayed() or not control.is_enabled():
+                            continue
+                        label = install_label(control)
+                        if not label:
                             continue
                         control.click()
-                        say("INSTALL_CONTROL_CLICKED", page_url, label[:120])
+                        say("INSTALL_CONTROL_CLICKED", page_url, label)
                         return page_url
                     except WebDriverException:
                         continue
