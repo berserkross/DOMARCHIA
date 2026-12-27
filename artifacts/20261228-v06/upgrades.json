@@ -1,0 +1,574 @@
+{
+  "source_commit": "f4779a496194e2eea68eb4d3a069be900e6666bb",
+  "old_version": "0.5.0",
+  "new_version": "0.6.0",
+  "method": "manual-local-update",
+  "results": [
+    {
+      "old_tab": "old-settings",
+      "recovery": {
+        "manual": {
+          "panel_during_block": false,
+          "observed_seconds": 2,
+          "old_panel_live": true,
+          "recovered_on_reload": true,
+          "narrow_rule_preserved": true
+        },
+        "restore": {
+          "panel_during_block": false,
+          "observed_seconds": 2,
+          "old_panel_live": true,
+          "recovered_on_reload": true,
+          "narrow_rule_preserved": true
+        }
+      },
+      "manager": "tampermonkey",
+      "edition": "standard",
+      "environment": {
+        "firefox": "163.0a1",
+        "build_id": "20261202095609",
+        "geckodriver": "0.36.0",
+        "headless": true,
+        "manager_version": "5.5.0",
+        "fresh_profile": true
+      },
+      "started_at": "2026-12-28T06:10:08+0800",
+      "finished_at": "2026-12-28T06:10:34+0800",
+      "attempts": [
+        1,
+        1
+      ],
+      "from_sha256": "583d4d52bdc18260dd472a0cb92406ea635ed73626b6cdef8c36ac228a3ccfe2",
+      "to_sha256": "bb5221230d57e917e0d24849d911420e12070e734f07ca6b40eb1aee892c5949",
+      "suite_sha256": "a8d035eb67f513e5d996f73002c2ff9b82d9d87d4f201b37295000920e7e89a6",
+      "probe_sha256": "b705dc22c8222f83f1299e5b45019b13a5d1cf621ed2348e3ac74943c43ed776",
+      "before": [
+        1.25,
+        1,
+        1,
+        1,
+        1
+      ],
+      "after": [
+        1.25,
+        1,
+        1,
+        1,
+        1
+      ],
+      "one_panel": true,
+      "same_config": true,
+      "preview_no_change": true,
+      "script_not_run": true
+    },
+    {
+      "old_tab": "old-settings",
+      "recovery": {
+        "manual": {
+          "panel_during_block": false,
+          "observed_seconds": 2,
+          "old_panel_live": true,
+          "recovered_on_reload": true,
+          "narrow_rule_preserved": true
+        },
+        "restore": {
+          "panel_during_block": false,
+          "observed_seconds": 2,
+          "old_panel_live": true,
+          "recovered_on_reload": true,
+          "narrow_rule_preserved": true
+        }
+      },
+      "manager": "violentmonkey",
+      "edition": "standard",
+      "environment": {
+        "firefox": "163.0a1",
+        "build_id": "20261202095609",
+        "geckodriver": "0.36.0",
+        "headless": true,
+        "manager_version": "2.50.0",
+        "fresh_profile": true
+      },
+      "started_at": "2026-12-28T06:10:36+0800",
+      "finished_at": "2026-12-28T06:11:01+0800",
+      "attempts": [
+        1,
+        1
+      ],
+      "from_sha256": "583d4d52bdc18260dd472a0cb92406ea635ed73626b6cdef8c36ac228a3ccfe2",
+      "to_sha256": "bb5221230d57e917e0d24849d911420e12070e734f07ca6b40eb1aee892c5949",
+      "suite_sha256": "a8d035eb67f513e5d996f73002c2ff9b82d9d87d4f201b37295000920e7e89a6",
+      "probe_sha256": "b705dc22c8222f83f1299e5b45019b13a5d1cf621ed2348e3ac74943c43ed776",
+      "before": [
+        1.25,
+        1,
+        1,
+        1,
+        1
+      ],
+      "after": [
+        1.25,
+        1,
+        1,
+        1,
+        1
+      ],
+      "one_panel": true,
+      "same_config": true,
+      "preview_no_change": true,
+      "script_not_run": true
+    },
+    {
+      "old_tab": "old-settings",
+      "recovery": {
+        "manual": {
+          "panel_during_block": false,
+          "observed_seconds": 2,
+          "old_panel_live": true,
+          "recovered_on_reload": true,
+          "narrow_rule_preserved": true
+        },
+        "restore": {
+          "panel_during_block": false,
+          "observed_seconds": 2,
+          "old_panel_live": true,
+          "recovered_on_reload": true,
+          "narrow_rule_preserved": true
+        }
+      },
+      "manager": "scriptcat",
+      "edition": "standard",
+      "environment": {
+        "firefox": "163.0a1",
+        "build_id": "20261202095609",
+        "geckodriver": "0.36.0",
+        "headless": false,
+        "manager_version": "1.5.2",
+        "fresh_profile": true
+      },
+      "started_at": "2026-12-28T06:11:02+0800",
+      "finished_at": "2026-12-28T06:11:32+0800",
+      "attempts": [
+        1,
+        1
+      ],
+      "from_sha256": "583d4d52bdc18260dd472a0cb92406ea635ed73626b6cdef8c36ac228a3ccfe2",
+      "to_sha256": "bb5221230d57e917e0d24849d911420e12070e734f07ca6b40eb1aee892c5949",
+      "suite_sha256": "a8d035eb67f513e5d996f73002c2ff9b82d9d87d4f201b37295000920e7e89a6",
+      "probe_sha256": "b705dc22c8222f83f1299e5b45019b13a5d1cf621ed2348e3ac74943c43ed776",
+      "before": [
+        1.25,
+        1,
+        1,
+        1,
+        1
+      ],
+      "after": [
+        1.25,
+        1,
+        1,
+        1,
+        1
+      ],
+      "one_panel": true,
+      "same_config": true,
+      "preview_no_change": true,
+      "script_not_run": true
+    },
+    {
+      "old_tab": "old-settings",
+      "recovery": {
+        "manual": {
+          "panel_during_block": false,
+          "observed_seconds": 2,
+          "old_panel_live": true,
+          "recovered_on_reload": true,
+          "narrow_rule_preserved": true
+        },
+        "restore": {
+          "panel_during_block": false,
+          "observed_seconds": 2,
+          "old_panel_live": true,
+          "recovered_on_reload": true,
+          "narrow_rule_preserved": true
+        }
+      },
+      "manager": "violentmonkey",
+      "edition": "standard",
+      "environment": {
+        "chrome": "159.0.8154.113",
+        "chromedriver": "159.0.8154.112",
+        "manager_version": "2.50.0",
+        "headless": true,
+        "fresh_profile": true
+      },
+      "started_at": "2026-12-28T06:08:39+0800",
+      "finished_at": "2026-12-28T06:08:52+0800",
+      "attempts": [
+        1,
+        1
+      ],
+      "from_sha256": "583d4d52bdc18260dd472a0cb92406ea635ed73626b6cdef8c36ac228a3ccfe2",
+      "to_sha256": "bb5221230d57e917e0d24849d911420e12070e734f07ca6b40eb1aee892c5949",
+      "suite_sha256": "a8d035eb67f513e5d996f73002c2ff9b82d9d87d4f201b37295000920e7e89a6",
+      "probe_sha256": "b705dc22c8222f83f1299e5b45019b13a5d1cf621ed2348e3ac74943c43ed776",
+      "before": [
+        1.25,
+        1,
+        1,
+        1,
+        1
+      ],
+      "after": [
+        1.25,
+        1,
+        1,
+        1,
+        1
+      ],
+      "one_panel": true,
+      "same_config": true,
+      "preview_no_change": true,
+      "script_not_run": true
+    },
+    {
+      "old_tab": "old-settings",
+      "recovery": {
+        "manual": {
+          "panel_during_block": false,
+          "observed_seconds": 2,
+          "old_panel_live": true,
+          "recovered_on_reload": true,
+          "narrow_rule_preserved": true
+        },
+        "restore": {
+          "panel_during_block": false,
+          "observed_seconds": 2,
+          "old_panel_live": true,
+          "recovered_on_reload": true,
+          "narrow_rule_preserved": true
+        }
+      },
+      "manager": "scriptcat",
+      "edition": "standard",
+      "environment": {
+        "chrome": "159.0.8154.113",
+        "chromedriver": "159.0.8154.112",
+        "manager_version": "1.5.2",
+        "headless": true,
+        "fresh_profile": true
+      },
+      "started_at": "2026-12-28T06:08:55+0800",
+      "finished_at": "2026-12-28T06:09:11+0800",
+      "attempts": [
+        1,
+        1
+      ],
+      "from_sha256": "583d4d52bdc18260dd472a0cb92406ea635ed73626b6cdef8c36ac228a3ccfe2",
+      "to_sha256": "bb5221230d57e917e0d24849d911420e12070e734f07ca6b40eb1aee892c5949",
+      "suite_sha256": "a8d035eb67f513e5d996f73002c2ff9b82d9d87d4f201b37295000920e7e89a6",
+      "probe_sha256": "b705dc22c8222f83f1299e5b45019b13a5d1cf621ed2348e3ac74943c43ed776",
+      "before": [
+        1.25,
+        1,
+        1,
+        1,
+        1
+      ],
+      "after": [
+        1.25,
+        1,
+        1,
+        1,
+        1
+      ],
+      "one_panel": true,
+      "same_config": true,
+      "preview_no_change": true,
+      "script_not_run": true
+    },
+    {
+      "old_tab": "old-settings",
+      "recovery": {
+        "manual": {
+          "panel_during_block": false,
+          "observed_seconds": 2,
+          "old_panel_live": true,
+          "recovered_on_reload": true,
+          "narrow_rule_preserved": true
+        },
+        "restore": {
+          "panel_during_block": false,
+          "observed_seconds": 2,
+          "old_panel_live": true,
+          "recovered_on_reload": true,
+          "narrow_rule_preserved": true
+        }
+      },
+      "manager": "tampermonkey",
+      "edition": "noagent",
+      "environment": {
+        "firefox": "163.0a1",
+        "build_id": "20261202095609",
+        "geckodriver": "0.36.0",
+        "headless": true,
+        "manager_version": "5.5.0",
+        "fresh_profile": true
+      },
+      "started_at": "2026-12-28T06:11:36+0800",
+      "finished_at": "2026-12-28T06:12:05+0800",
+      "attempts": [
+        1,
+        1
+      ],
+      "from_sha256": "375fcb7555ef10595510811bd3b784796664ffd6a9c75a8a79cf3103ea57ec4a",
+      "to_sha256": "c68a403e0fbdd00c210506e093e7420e8fa8ec34a951c2a3ebc31861b7652769",
+      "suite_sha256": "a8d035eb67f513e5d996f73002c2ff9b82d9d87d4f201b37295000920e7e89a6",
+      "probe_sha256": "b705dc22c8222f83f1299e5b45019b13a5d1cf621ed2348e3ac74943c43ed776",
+      "before": [
+        1.25,
+        1,
+        1,
+        1,
+        1
+      ],
+      "after": [
+        1.25,
+        1,
+        1,
+        1,
+        1
+      ],
+      "one_panel": true,
+      "same_config": true,
+      "preview_no_change": true,
+      "script_not_run": true
+    },
+    {
+      "old_tab": "old-settings",
+      "recovery": {
+        "manual": {
+          "panel_during_block": false,
+          "observed_seconds": 2,
+          "old_panel_live": true,
+          "recovered_on_reload": true,
+          "narrow_rule_preserved": true
+        },
+        "restore": {
+          "panel_during_block": false,
+          "observed_seconds": 2,
+          "old_panel_live": true,
+          "recovered_on_reload": true,
+          "narrow_rule_preserved": true
+        }
+      },
+      "manager": "violentmonkey",
+      "edition": "noagent",
+      "environment": {
+        "firefox": "163.0a1",
+        "build_id": "20261202095609",
+        "geckodriver": "0.36.0",
+        "headless": true,
+        "manager_version": "2.50.0",
+        "fresh_profile": true
+      },
+      "started_at": "2026-12-28T06:12:06+0800",
+      "finished_at": "2026-12-28T06:12:35+0800",
+      "attempts": [
+        1,
+        1
+      ],
+      "from_sha256": "375fcb7555ef10595510811bd3b784796664ffd6a9c75a8a79cf3103ea57ec4a",
+      "to_sha256": "c68a403e0fbdd00c210506e093e7420e8fa8ec34a951c2a3ebc31861b7652769",
+      "suite_sha256": "a8d035eb67f513e5d996f73002c2ff9b82d9d87d4f201b37295000920e7e89a6",
+      "probe_sha256": "b705dc22c8222f83f1299e5b45019b13a5d1cf621ed2348e3ac74943c43ed776",
+      "before": [
+        1.25,
+        1,
+        1,
+        1,
+        1
+      ],
+      "after": [
+        1.25,
+        1,
+        1,
+        1,
+        1
+      ],
+      "one_panel": true,
+      "same_config": true,
+      "preview_no_change": true,
+      "script_not_run": true
+    },
+    {
+      "old_tab": "old-settings",
+      "recovery": {
+        "manual": {
+          "panel_during_block": false,
+          "observed_seconds": 2,
+          "old_panel_live": true,
+          "recovered_on_reload": true,
+          "narrow_rule_preserved": true
+        },
+        "restore": {
+          "panel_during_block": false,
+          "observed_seconds": 2,
+          "old_panel_live": true,
+          "recovered_on_reload": true,
+          "narrow_rule_preserved": true
+        }
+      },
+      "manager": "scriptcat",
+      "edition": "noagent",
+      "environment": {
+        "firefox": "163.0a1",
+        "build_id": "20261202095609",
+        "geckodriver": "0.36.0",
+        "headless": false,
+        "manager_version": "1.5.2",
+        "fresh_profile": true
+      },
+      "started_at": "2026-12-28T06:12:37+0800",
+      "finished_at": "2026-12-28T06:13:08+0800",
+      "attempts": [
+        1,
+        1
+      ],
+      "from_sha256": "375fcb7555ef10595510811bd3b784796664ffd6a9c75a8a79cf3103ea57ec4a",
+      "to_sha256": "c68a403e0fbdd00c210506e093e7420e8fa8ec34a951c2a3ebc31861b7652769",
+      "suite_sha256": "a8d035eb67f513e5d996f73002c2ff9b82d9d87d4f201b37295000920e7e89a6",
+      "probe_sha256": "b705dc22c8222f83f1299e5b45019b13a5d1cf621ed2348e3ac74943c43ed776",
+      "before": [
+        1.25,
+        1,
+        1,
+        1,
+        1
+      ],
+      "after": [
+        1.25,
+        1,
+        1,
+        1,
+        1
+      ],
+      "one_panel": true,
+      "same_config": true,
+      "preview_no_change": true,
+      "script_not_run": true
+    },
+    {
+      "old_tab": "old-settings",
+      "recovery": {
+        "manual": {
+          "panel_during_block": false,
+          "observed_seconds": 2,
+          "old_panel_live": true,
+          "recovered_on_reload": true,
+          "narrow_rule_preserved": true
+        },
+        "restore": {
+          "panel_during_block": false,
+          "observed_seconds": 2,
+          "old_panel_live": true,
+          "recovered_on_reload": true,
+          "narrow_rule_preserved": true
+        }
+      },
+      "manager": "violentmonkey",
+      "edition": "noagent",
+      "environment": {
+        "chrome": "159.0.8154.113",
+        "chromedriver": "159.0.8154.112",
+        "manager_version": "2.50.0",
+        "headless": true,
+        "fresh_profile": true
+      },
+      "started_at": "2026-12-28T06:09:31+0800",
+      "finished_at": "2026-12-28T06:09:44+0800",
+      "attempts": [
+        1,
+        1
+      ],
+      "from_sha256": "375fcb7555ef10595510811bd3b784796664ffd6a9c75a8a79cf3103ea57ec4a",
+      "to_sha256": "c68a403e0fbdd00c210506e093e7420e8fa8ec34a951c2a3ebc31861b7652769",
+      "suite_sha256": "a8d035eb67f513e5d996f73002c2ff9b82d9d87d4f201b37295000920e7e89a6",
+      "probe_sha256": "b705dc22c8222f83f1299e5b45019b13a5d1cf621ed2348e3ac74943c43ed776",
+      "before": [
+        1.25,
+        1,
+        1,
+        1,
+        1
+      ],
+      "after": [
+        1.25,
+        1,
+        1,
+        1,
+        1
+      ],
+      "one_panel": true,
+      "same_config": true,
+      "preview_no_change": true,
+      "script_not_run": true
+    },
+    {
+      "old_tab": "old-settings",
+      "recovery": {
+        "manual": {
+          "panel_during_block": false,
+          "observed_seconds": 2,
+          "old_panel_live": true,
+          "recovered_on_reload": true,
+          "narrow_rule_preserved": true
+        },
+        "restore": {
+          "panel_during_block": false,
+          "observed_seconds": 2,
+          "old_panel_live": true,
+          "recovered_on_reload": true,
+          "narrow_rule_preserved": true
+        }
+      },
+      "manager": "scriptcat",
+      "edition": "noagent",
+      "environment": {
+        "chrome": "159.0.8154.113",
+        "chromedriver": "159.0.8154.112",
+        "manager_version": "1.5.2",
+        "headless": true,
+        "fresh_profile": true
+      },
+      "started_at": "2026-12-28T06:09:47+0800",
+      "finished_at": "2026-12-28T06:10:03+0800",
+      "attempts": [
+        1,
+        1
+      ],
+      "from_sha256": "375fcb7555ef10595510811bd3b784796664ffd6a9c75a8a79cf3103ea57ec4a",
+      "to_sha256": "c68a403e0fbdd00c210506e093e7420e8fa8ec34a951c2a3ebc31861b7652769",
+      "suite_sha256": "a8d035eb67f513e5d996f73002c2ff9b82d9d87d4f201b37295000920e7e89a6",
+      "probe_sha256": "b705dc22c8222f83f1299e5b45019b13a5d1cf621ed2348e3ac74943c43ed776",
+      "before": [
+        1.25,
+        1,
+        1,
+        1,
+        1
+      ],
+      "after": [
+        1.25,
+        1,
+        1,
+        1,
+        1
+      ],
+      "one_panel": true,
+      "same_config": true,
+      "preview_no_change": true,
+      "script_not_run": true
+    }
+  ]
+}
