@@ -56,7 +56,7 @@ BEHAVIORS = (
     "stale", "sandbox-controls", "navigating", "playing-rate", "scope-inherited", "scope-top", "scope-restore",
     "edition", "backup-migration", "dual-install",
     "restore-invalid", "restore-unchanged", "restore-cancel", "restore-conflict", "restore-diff",
-    "restore-global",
+    "restore-global", *qa_evidence.EDIT_CASES,
 ) + ((
     "zero-packets", "page-request", "local-navigation",
 ) if LOCAL else (
@@ -1330,11 +1330,13 @@ def run_manager(manager):
                     raise StageFailure("scriptcat-permissions", "optional permissions were not granted")
 
                 driver.switch_to.default_content()
-                from qa_editions import EditionChecks, LocalChecks
+                from qa_editions import EditionChecks, LocalChecks, SAMPLE
+                from qa_edits import check_edits
                 checks = (LocalChecks if LOCAL else EditionChecks)(driver, result, sys.modules[__name__])
                 run_behaviors(driver, result, checks)
                 checks.run()
                 checks.preview_checks(profile / "qa-downloads")
+                check_edits(checks, SAMPLE)
                 if not LOCAL:
                     checks.world_probe()
                 checks.migration(profile / "qa-downloads")

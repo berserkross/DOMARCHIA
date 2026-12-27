@@ -2,6 +2,7 @@ import { pick } from "./picker.js";
 import { execute, parseLine } from "../core/execute.js";
 import { chooseWorld, showSettings } from "./settings.js";
 import { mediaView } from "./media.js";
+import { editNotice } from "./edit-conflict.js";
 
 export function mountPanel(registry, store, session) {
   // A same-document courtesy check. Page code can cancel it or trigger a
@@ -40,6 +41,14 @@ export function mountPanel(registry, store, session) {
     #editor fieldset select{width:100%}
     #scope-feedback:not(:empty){margin-top:6px;color:#135d59}
     #scope-feedback[data-state="error"]{color:#982b15}
+    .edit-conflict{margin:10px 0;padding:12px;background:#fff3df;color:#66380a;border-left:3px solid #ac5618;
+      border-radius:0 8px 8px 0;font:14px/1.55 system-ui;overflow-wrap:anywhere}
+    .edit-conflict strong{display:block;margin-bottom:4px}
+    .edit-conflict summary{color:#135d59;cursor:pointer;font-weight:600;margin-top:6px}
+    .edit-conflict pre{margin:6px 0 0;min-height:0;max-height:24vh;background:white;color:#162a30;
+      padding:8px;border-radius:4px;overscroll-behavior:contain;user-select:text}
+    .edit-conflict button{margin-top:9px;color:#733808;background:#fff;border-color:#ccab82}
+    .edit-conflict:focus-visible{outline:2px solid #ac5618;outline-offset:2px}
     #backup input[type=file]{max-width:100%}
     #backup button:last-child{background:#135d59;color:white;border-color:#135d59}
     #restore-preview{width:min(520px,95vw);padding:0;overflow:hidden}
@@ -221,9 +230,39 @@ export function mountPanel(registry, store, session) {
     registry = updated;
     render();
   }
-  async function change(record, remove = false) {
-    refresh(await store.save(record, remove));
-    manage();
+  async function reloadCommands() {
+    const anchor = editor.firstElementChild;
+    editor.inert = true;
+    try {
+      const latest = await store.registry();
+      if (!anchor.isConnected) return;
+      refresh(latest);
+      manage();
+      status("");
+    } finally {
+      editor.inert = false;
+    }
+  }
+  async function change(record, previous, operation = "edit") {
+    if (editor.inert) return;
+    const anchor = editor.firstElementChild;
+    editor.inert = true;
+    try {
+      refresh(await store.save(record, operation === "delete", previous ?? null));
+      if (anchor.isConnected) {
+        manage();
+        status(operation === "delete" ? "按钮已删除" : "按钮已保存");
+      }
+    } catch (error) {
+      if (!anchor.isConnected) return;
+      editor.inert = false;
+      status("");
+      editor.querySelector("#conflict-command")?.remove();
+      const notice = editNotice(editor, node, "command", reloadCommands);
+      if (!notice.show(error, operation === "edit")) throw error;
+    } finally {
+      editor.inert = false;
+    }
   }
   const newId = () => "user:" + crypto.getRandomValues(new Uint32Array(4)).join("-");
   function editScript(command) {
@@ -237,7 +276,7 @@ export function mountPanel(registry, store, session) {
     button(editor, "保存脚本", () => {
       if (!name.value.trim()) throw new Error("请输入脚本名称");
       return change({ id: command?.id ?? newId(), kind: "script", name: name.value.trim(),
-        source: source.value, world: world.value });
+        source: source.value, world: world.value }, command);
     });
   }
   function edit(command, action) {
@@ -251,7 +290,7 @@ export function mountPanel(registry, store, session) {
       if (!name) throw new Error("请输入按钮名称");
       const id = command?.id || newId();
       await change(command?.builtIn ? { id, kind:"builtin", name, enabled:command.enabled } :
-        { id, kind:"action", actionId:action.id, args:values(), name, enabled:command?.enabled ?? true });
+        { id, kind:"action", actionId:action.id, args:values(), name, enabled:command?.enabled ?? true }, command);
     });
   }
   function manage() {
@@ -267,11 +306,12 @@ export function mountPanel(registry, store, session) {
       const action = cmd.kind === "action" ? registry.get(cmd.actionId) : cmd;
       const row = node(editor, "div");
       row.className = "row";
+      row.dataset.command = cmd.id;
       button(row, "编辑 " + (cmd.name || action.name || cmd.id), () =>
         cmd.kind === "script" ? editScript(cmd) : edit(cmd, action));
       if (cmd.builtIn) button(row, cmd.enabled ? "隐藏" : "显示", () =>
-        change({ id:cmd.id, kind:"builtin", name:cmd.name, enabled:!cmd.enabled }));
-      else button(row, "删除", () => change(cmd, true));
+        change({ id:cmd.id, kind:"builtin", name:cmd.name, enabled:!cmd.enabled }, cmd, "toggle"));
+      else button(row, "删除", () => change(cmd, cmd, "delete"));
     }
   }
   function open() {
@@ -305,7 +345,11 @@ export function mountPanel(registry, store, session) {
     editor.dataset.view = name;
     if (!editor.hidden) populate();
   }
-  q("#manage").onclick = () => view("manage", manage);
+  q("#manage").onclick = () => view("manage", () => {
+    editor.replaceChildren();
+    const loading = node(editor, "small", "正在读取按钮…");
+    reloadCommands().catch(error => { loading.textContent = error.message; });
+  });
   q("#settings").onclick = () => view("settings", () =>
     showSettings(editor, store, { node, button, refresh, status, localOnly: session.localOnly })
       .catch(error => status(error.message)));

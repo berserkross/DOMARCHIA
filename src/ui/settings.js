@@ -1,6 +1,7 @@
 import { blocksEverySite } from "../core/blacklist.js";
 import { showBackup } from "./backup.js";
 import { siteWarning } from "./site-warning.js";
+import { editNotice } from "./edit-conflict.js";
 
 export function chooseWorld(parent, node, initial = "sandbox") {
   const select = node(node(parent, "label", "执行域 "), "select");
@@ -15,16 +16,28 @@ export async function showSettings(editor, store, { node, button, refresh, statu
   const config = await store.load();
   if (!section.isConnected) return;
   const patterns = node(node(section, "label", "黑名单（每行一个域名或 URL 通配符）"), "textarea");
-  patterns.value = config.blacklist.join("\n");
+  let savedBlacklist;
   const rules = () => patterns.value.split(/\r?\n/).map(s => s.trim()).filter(Boolean);
   const guard = node(section, "div");
   let reviewed;
   const save = button(section, "保存黑名单", async () => {
     if (reviewed !== patterns.value) checkPatterns();
     if (save.disabled) return;
-    refresh(await store.blacklist(rules()));
-    checkPatterns();
-    status("黑名单已保存，页面下次加载时生效");
+    const next = rules();
+    save.disabled = true;
+    patterns.readOnly = true;
+    try {
+      refresh(await store.blacklist(next, savedBlacklist));
+      savedBlacklist = next;
+      blacklistNotice.clear();
+      status("黑名单已保存，页面下次加载时生效");
+    } catch (error) {
+      status("");
+      if (!blacklistNotice.show(error)) throw error;
+    } finally {
+      patterns.readOnly = false;
+      checkPatterns();
+    }
   });
   save.id = "save-blacklist";
   const warn = siteWarning(guard, node, save, "ack-blacklist");
@@ -33,7 +46,21 @@ export async function showSettings(editor, store, { node, button, refresh, statu
     warn(blocksEverySite(rules()));
   }
   patterns.oninput = checkPatterns;
-  checkPatterns();
+  function populateBlacklist(list) {
+    savedBlacklist = list;
+    patterns.value = list.join("\n");
+    checkPatterns();
+    blacklistNotice.clear();
+  }
+  const blacklistNotice = editNotice(section, node, "blacklist", async () => {
+    const draft = patterns.value;
+    const latest = await store.load();
+    if (draft !== patterns.value) throw new Error("黑名单输入已变，请重试。");
+    populateBlacklist(latest.blacklist);
+    patterns.focus();
+    status("已重新载入黑名单");
+  });
+  populateBlacklist(config.blacklist);
   const media = node(section, "fieldset");
   node(media, "legend", "控制台的媒体范围");
   const mode = node(media, "select");
@@ -52,7 +79,7 @@ export async function showSettings(editor, store, { node, button, refresh, statu
   const feedback = node(media, "div");
   feedback.id = "scope-feedback";
   feedback.setAttribute("role", "status");
-  let savedRules;
+  let savedScope;
   function showRules() {
     exclusions.hidden = mode.value !== "filter";
     feedback.textContent = "";
@@ -61,33 +88,51 @@ export async function showSettings(editor, store, { node, button, refresh, statu
   excluded.oninput = () => { feedback.textContent = ""; };
   function populateScope(scope) {
     mode.value = scope?.mode ?? "all";
-    savedRules = scope?.exclude ?? [];
-    excluded.value = savedRules.join("\n");
+    savedScope = scope ?? null;
+    excluded.value = (scope?.exclude ?? []).join("\n");
     showRules();
   }
   populateScope(config.mediaScope);
   node(media, "small", localOnly ? "无代理版不向子页发送媒体请求。请确保已停用标准版并刷新页面。" :
     "只限制控制台的操作。网页仍可主动调用已注入的代理。");
   button(media, "保存媒体范围", async () => {
-    const exclude = exclusions.hidden ? savedRules :
+    const exclude = exclusions.hidden ? (savedScope?.exclude ?? []) :
       excluded.value.split(/\r?\n/).map(s => s.trim()).filter(Boolean);
+    const next = { mode: mode.value, exclude };
+    media.disabled = true;
     try {
-      refresh(await store.mediaScope({ mode: mode.value, exclude }));
-      savedRules = exclude;
-      if (exclusions.hidden) excluded.value = savedRules.join("\n");
+      refresh(await store.mediaScope(next, savedScope));
+      savedScope = next;
+      if (exclusions.hidden) excluded.value = exclude.join("\n");
+      scopeNotice.clear();
       feedback.textContent = "媒体范围已保存，页面下次加载时生效";
       feedback.dataset.state = "saved";
     } catch (error) {
-      feedback.textContent = error.message;
-      feedback.dataset.state = "error";
+      feedback.textContent = "";
+      media.disabled = false;
+      if (!scopeNotice.show(error)) {
+        feedback.textContent = error.message;
+        feedback.dataset.state = "error";
+      }
+    } finally {
+      media.disabled = false;
     }
   });
   media.append(feedback);
+  const scopeNotice = editNotice(media, node, "scope", async () => {
+    const currentMode = mode.value, draft = excluded.value;
+    const latest = await store.load();
+    if (mode.value !== currentMode || draft !== excluded.value) throw new Error("媒体范围输入已变，请重试。");
+    populateScope(latest.mediaScope);
+    mode.focus();
+    feedback.textContent = "已重新载入媒体范围";
+    feedback.dataset.state = "saved";
+  });
   showBackup(section, store, {
     node, button, refresh, status, localOnly,
     restored(config) {
-      patterns.value = config.blacklist.join("\n");
-      checkPatterns();
+      populateBlacklist(config.blacklist);
+      scopeNotice.clear();
       populateScope(config.mediaScope);
     },
   });

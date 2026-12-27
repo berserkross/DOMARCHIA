@@ -249,14 +249,30 @@
   }
 
   // src/core/config.js
+  var EditConflict = class extends Error {
+    constructor(current) {
+      super("已保存的内容发生变化，本次未写入。");
+      this.name = "EditConflict";
+      this.current = current;
+    }
+  };
+  function compareWith(expected) {
+    const before = snapshot(expected);
+    return (current) => {
+      if (before !== void 0 && before !== snapshot(current ?? null)) throw new EditConflict(current);
+    };
+  }
   function configStore(definitions2, read = readValue, write = writeValue) {
     const key = "domarchia.config";
     const defaults = { schemaVersion: 1, commands: [], blacklist: defaultBlacklist };
-    const load = () => read(key, defaults);
     let pending = Promise.resolve();
+    async function load() {
+      await pending;
+      return read(key, defaults);
+    }
     function update(transform) {
       const operation = pending.then(async () => {
-        const next = transform(await load());
+        const next = transform(await read(key, defaults));
         const registry = createRegistry(definitions2, next);
         await write(key, next);
         return registry;
@@ -264,6 +280,13 @@
       pending = operation.catch(() => {
       });
       return operation;
+    }
+    function replace(field, value, expected) {
+      const check = compareWith(expected);
+      return update((config) => {
+        check(config[field]);
+        return { ...config, [field]: value };
+      });
     }
     async function previewRestore(text, href) {
       let next;
@@ -273,7 +296,6 @@
         throw new TypeError("备份 JSON 格式不正确，请检查输入");
       }
       const registry = createRegistry(definitions2, next);
-      await pending;
       const current = await load();
       const baseline = snapshot(current);
       const changed = baseline !== snapshot(next);
@@ -296,15 +318,22 @@
     return {
       load,
       previewRestore,
-      save(record, remove) {
+      registry: async () => createRegistry(definitions2, await load()),
+      save(record, remove, expected) {
+        const check = compareWith(expected);
         return update((config) => {
-          const commands = config.commands.filter((item) => item.id !== record.id);
-          if (!remove) commands.push({ ...config.commands.find((item) => item.id === record.id), ...record });
+          if (expected !== void 0) check(createRegistry(definitions2, config).get(record.id));
+          const commands = config.commands.slice();
+          const index = commands.findIndex((item) => item.id === record.id);
+          if (remove) {
+            if (index !== -1) commands.splice(index, 1);
+          } else if (index === -1) commands.push({ ...record });
+          else commands[index] = { ...commands[index], ...record };
           return { ...config, commands };
         });
       },
-      blacklist: (patterns) => update((config) => ({ ...config, blacklist: patterns })),
-      mediaScope: (scope) => update((config) => ({ ...config, mediaScope: scope })),
+      blacklist: (patterns, expected) => replace("blacklist", patterns, expected),
+      mediaScope: (scope, expected) => replace("mediaScope", scope, expected),
       restore: (text) => update(() => JSON.parse(text))
     };
   }
@@ -843,6 +872,74 @@ ${source}
     });
   }
 
+  // src/ui/edit-conflict.js
+  function describe(value, field) {
+    if (value === void 0) return field === "scope" ? "未设置，使用本版默认范围。" : "该命令已被删除。";
+    if (field === "blacklist") return value.join("\n") || "黑名单为空。";
+    if (field === "scope") {
+      const mode = { all: "本版默认范围", top: "仅顶层媒体", filter: "跳过指定 iframe" };
+      return [mode[value.mode], "保留的排除项", ...value.exclude?.length ? value.exclude : ["无"]].join("\n");
+    }
+    const { id, name, enabled, actionId, args, source, world, group, icon } = value;
+    const lines = [id + " · " + (enabled ? "启用" : "停用") + " · " + world];
+    for (const [label, text] of [["名称", name], ["分组", group], ["图标", icon]]) {
+      if (text !== void 0) lines.push(label + "  " + JSON.stringify(text));
+    }
+    if (actionId) lines.push("动作  " + actionId, "参数  " + JSON.stringify(args));
+    if (source !== void 0) lines.push("", source);
+    return lines.join("\n");
+  }
+  function editNotice(parent, node, field, reload) {
+    const label = { blacklist: "启动黑名单", scope: "媒体范围", command: "这条命令" }[field];
+    const box = node(parent, "section");
+    box.id = "conflict-" + field;
+    box.className = "edit-conflict";
+    box.tabIndex = -1;
+    box.setAttribute("role", "alert");
+    function clear() {
+      box.hidden = true;
+      box.replaceChildren();
+    }
+    clear();
+    function show(error, draft = true) {
+      if (!(error instanceof EditConflict)) return false;
+      clear();
+      box.hidden = false;
+      const removed = field === "command" && error.current === void 0;
+      node(box, "strong", label + (removed ? "已被删除" : "已在别处修改") + "，本次未写入");
+      if (draft) node(box, "div", "草稿仍在本页。重载前请先复制需要保留的内容。");
+      if (!removed) {
+        const details = node(box, "details");
+        node(details, "summary", "查看冲突时已保存的内容");
+        const current = node(details, "pre", describe(error.current, field));
+        current.dir = "ltr";
+        current.tabIndex = 0;
+      }
+      const target = field === "command" ? "重载按钮列表" : "重载此项";
+      const action = node(box, "button", (draft ? "放弃草稿并" : "") + target);
+      action.id = "reload-" + field;
+      action.onclick = async (event) => {
+        if (!event.isTrusted || action.disabled) return;
+        action.disabled = true;
+        try {
+          await reload();
+          if (action.isConnected) clear();
+        } catch (failure) {
+          if (action.isConnected) {
+            action.disabled = false;
+            action.title = failure.message;
+            let hint = box.querySelector("small");
+            if (!hint) hint = node(box, "small");
+            hint.textContent = "重载失败，当前内容已保留。" + failure.message;
+          }
+        }
+      };
+      box.focus();
+      return true;
+    }
+    return { show, clear };
+  }
+
   // src/ui/settings.js
   function chooseWorld(parent, node, initial = "sandbox") {
     const select = node(node(parent, "label", "执行域 "), "select");
@@ -856,16 +953,28 @@ ${source}
     const config = await store.load();
     if (!section.isConnected) return;
     const patterns = node(node(section, "label", "黑名单（每行一个域名或 URL 通配符）"), "textarea");
-    patterns.value = config.blacklist.join("\n");
+    let savedBlacklist;
     const rules2 = () => patterns.value.split(/\r?\n/).map((s) => s.trim()).filter(Boolean);
     const guard = node(section, "div");
     let reviewed;
     const save = button(section, "保存黑名单", async () => {
       if (reviewed !== patterns.value) checkPatterns();
       if (save.disabled) return;
-      refresh(await store.blacklist(rules2()));
-      checkPatterns();
-      status("黑名单已保存，页面下次加载时生效");
+      const next = rules2();
+      save.disabled = true;
+      patterns.readOnly = true;
+      try {
+        refresh(await store.blacklist(next, savedBlacklist));
+        savedBlacklist = next;
+        blacklistNotice.clear();
+        status("黑名单已保存，页面下次加载时生效");
+      } catch (error) {
+        status("");
+        if (!blacklistNotice.show(error)) throw error;
+      } finally {
+        patterns.readOnly = false;
+        checkPatterns();
+      }
     });
     save.id = "save-blacklist";
     const warn = siteWarning(guard, node, save, "ack-blacklist");
@@ -874,7 +983,21 @@ ${source}
       warn(blocksEverySite(rules2()));
     }
     patterns.oninput = checkPatterns;
-    checkPatterns();
+    function populateBlacklist(list) {
+      savedBlacklist = list;
+      patterns.value = list.join("\n");
+      checkPatterns();
+      blacklistNotice.clear();
+    }
+    const blacklistNotice = editNotice(section, node, "blacklist", async () => {
+      const draft = patterns.value;
+      const latest = await store.load();
+      if (draft !== patterns.value) throw new Error("黑名单输入已变，请重试。");
+      populateBlacklist(latest.blacklist);
+      patterns.focus();
+      status("已重新载入黑名单");
+    });
+    populateBlacklist(config.blacklist);
     const media = node(section, "fieldset");
     node(media, "legend", "控制台的媒体范围");
     const mode = node(media, "select");
@@ -893,7 +1016,7 @@ ${source}
     const feedback = node(media, "div");
     feedback.id = "scope-feedback";
     feedback.setAttribute("role", "status");
-    let savedRules;
+    let savedScope;
     function showRules() {
       exclusions.hidden = mode.value !== "filter";
       feedback.textContent = "";
@@ -904,26 +1027,44 @@ ${source}
     };
     function populateScope(scope) {
       mode.value = scope?.mode ?? "all";
-      savedRules = scope?.exclude ?? [];
-      excluded.value = savedRules.join("\n");
+      savedScope = scope ?? null;
+      excluded.value = (scope?.exclude ?? []).join("\n");
       showRules();
     }
     populateScope(config.mediaScope);
     node(media, "small", localOnly ? "无代理版不向子页发送媒体请求。请确保已停用标准版并刷新页面。" : "只限制控制台的操作。网页仍可主动调用已注入的代理。");
     button(media, "保存媒体范围", async () => {
-      const exclude = exclusions.hidden ? savedRules : excluded.value.split(/\r?\n/).map((s) => s.trim()).filter(Boolean);
+      const exclude = exclusions.hidden ? savedScope?.exclude ?? [] : excluded.value.split(/\r?\n/).map((s) => s.trim()).filter(Boolean);
+      const next = { mode: mode.value, exclude };
+      media.disabled = true;
       try {
-        refresh(await store.mediaScope({ mode: mode.value, exclude }));
-        savedRules = exclude;
-        if (exclusions.hidden) excluded.value = savedRules.join("\n");
+        refresh(await store.mediaScope(next, savedScope));
+        savedScope = next;
+        if (exclusions.hidden) excluded.value = exclude.join("\n");
+        scopeNotice.clear();
         feedback.textContent = "媒体范围已保存，页面下次加载时生效";
         feedback.dataset.state = "saved";
       } catch (error) {
-        feedback.textContent = error.message;
-        feedback.dataset.state = "error";
+        feedback.textContent = "";
+        media.disabled = false;
+        if (!scopeNotice.show(error)) {
+          feedback.textContent = error.message;
+          feedback.dataset.state = "error";
+        }
+      } finally {
+        media.disabled = false;
       }
     });
     media.append(feedback);
+    const scopeNotice = editNotice(media, node, "scope", async () => {
+      const currentMode = mode.value, draft = excluded.value;
+      const latest = await store.load();
+      if (mode.value !== currentMode || draft !== excluded.value) throw new Error("媒体范围输入已变，请重试。");
+      populateScope(latest.mediaScope);
+      mode.focus();
+      feedback.textContent = "已重新载入媒体范围";
+      feedback.dataset.state = "saved";
+    });
     showBackup(section, store, {
       node,
       button,
@@ -931,8 +1072,8 @@ ${source}
       status,
       localOnly,
       restored(config2) {
-        patterns.value = config2.blacklist.join("\n");
-        checkPatterns();
+        populateBlacklist(config2.blacklist);
+        scopeNotice.clear();
         populateScope(config2.mediaScope);
       }
     });
@@ -1074,6 +1215,14 @@ ${source}
     #editor fieldset select{width:100%}
     #scope-feedback:not(:empty){margin-top:6px;color:#135d59}
     #scope-feedback[data-state="error"]{color:#982b15}
+    .edit-conflict{margin:10px 0;padding:12px;background:#fff3df;color:#66380a;border-left:3px solid #ac5618;
+      border-radius:0 8px 8px 0;font:14px/1.55 system-ui;overflow-wrap:anywhere}
+    .edit-conflict strong{display:block;margin-bottom:4px}
+    .edit-conflict summary{color:#135d59;cursor:pointer;font-weight:600;margin-top:6px}
+    .edit-conflict pre{margin:6px 0 0;min-height:0;max-height:24vh;background:white;color:#162a30;
+      padding:8px;border-radius:4px;overscroll-behavior:contain;user-select:text}
+    .edit-conflict button{margin-top:9px;color:#733808;background:#fff;border-color:#ccab82}
+    .edit-conflict:focus-visible{outline:2px solid #ac5618;outline-offset:2px}
     #backup input[type=file]{max-width:100%}
     #backup button:last-child{background:#135d59;color:white;border-color:#135d59}
     #restore-preview{width:min(520px,95vw);padding:0;overflow:hidden}
@@ -1256,9 +1405,39 @@ ${source}
       registry = updated;
       render();
     }
-    async function change(record, remove = false) {
-      refresh(await store.save(record, remove));
-      manage();
+    async function reloadCommands() {
+      const anchor = editor.firstElementChild;
+      editor.inert = true;
+      try {
+        const latest = await store.registry();
+        if (!anchor.isConnected) return;
+        refresh(latest);
+        manage();
+        status("");
+      } finally {
+        editor.inert = false;
+      }
+    }
+    async function change(record, previous, operation = "edit") {
+      if (editor.inert) return;
+      const anchor = editor.firstElementChild;
+      editor.inert = true;
+      try {
+        refresh(await store.save(record, operation === "delete", previous ?? null));
+        if (anchor.isConnected) {
+          manage();
+          status(operation === "delete" ? "按钮已删除" : "按钮已保存");
+        }
+      } catch (error) {
+        if (!anchor.isConnected) return;
+        editor.inert = false;
+        status("");
+        editor.querySelector("#conflict-command")?.remove();
+        const notice = editNotice(editor, node, "command", reloadCommands);
+        if (!notice.show(error, operation === "edit")) throw error;
+      } finally {
+        editor.inert = false;
+      }
     }
     const newId = () => "user:" + crypto.getRandomValues(new Uint32Array(4)).join("-");
     function editScript(command) {
@@ -1277,7 +1456,7 @@ ${source}
           name: name.value.trim(),
           source: source.value,
           world: world.value
-        });
+        }, command);
       });
     }
     function edit(command, action) {
@@ -1290,7 +1469,7 @@ ${source}
         const name = input.value.trim();
         if (!name) throw new Error("请输入按钮名称");
         const id = command?.id || newId();
-        await change(command?.builtIn ? { id, kind: "builtin", name, enabled: command.enabled } : { id, kind: "action", actionId: action.id, args: values(), name, enabled: command?.enabled ?? true });
+        await change(command?.builtIn ? { id, kind: "builtin", name, enabled: command.enabled } : { id, kind: "action", actionId: action.id, args: values(), name, enabled: command?.enabled ?? true }, command);
       });
     }
     function manage() {
@@ -1306,9 +1485,10 @@ ${source}
         const action = cmd.kind === "action" ? registry.get(cmd.actionId) : cmd;
         const row = node(editor, "div");
         row.className = "row";
+        row.dataset.command = cmd.id;
         button(row, "编辑 " + (cmd.name || action.name || cmd.id), () => cmd.kind === "script" ? editScript(cmd) : edit(cmd, action));
-        if (cmd.builtIn) button(row, cmd.enabled ? "隐藏" : "显示", () => change({ id: cmd.id, kind: "builtin", name: cmd.name, enabled: !cmd.enabled }));
-        else button(row, "删除", () => change(cmd, true));
+        if (cmd.builtIn) button(row, cmd.enabled ? "隐藏" : "显示", () => change({ id: cmd.id, kind: "builtin", name: cmd.name, enabled: !cmd.enabled }, cmd, "toggle"));
+        else button(row, "删除", () => change(cmd, cmd, "delete"));
       }
     }
     function open() {
@@ -1346,7 +1526,13 @@ ${source}
       editor.dataset.view = name;
       if (!editor.hidden) populate();
     }
-    q("#manage").onclick = () => view("manage", manage);
+    q("#manage").onclick = () => view("manage", () => {
+      editor.replaceChildren();
+      const loading = node(editor, "small", "正在读取按钮…");
+      reloadCommands().catch((error) => {
+        loading.textContent = error.message;
+      });
+    });
     q("#settings").onclick = () => view("settings", () => showSettings(editor, store, { node, button, refresh, status, localOnly: session.localOnly }).catch((error) => status(error.message)));
     q("#terminal").onclick = () => view("terminal", () => {
       editor.replaceChildren();
@@ -1568,7 +1754,7 @@ ${source}
     }
     return (origin) => origins.has(origin) ? "blacklist-referrer" : void 0;
   }
-  function describe(message, rows, stale = 0) {
+  function describe2(message, rows, stale = 0) {
     if (stale) message += "；" + stale + " 个目标已失效，请刷新媒体列表";
     if (!rows?.length) return message;
     const count = (state) => rows.filter((row) => row.state === state).length;
@@ -1637,7 +1823,7 @@ ${source}
         items.push(entry);
       }
       items.sort((a, b) => a.frame - b.frame);
-      const message = describe("找到 " + items.length + " 个媒体元素", replies.diagnostics);
+      const message = describe2("找到 " + items.length + " 个媒体元素", replies.diagnostics);
       return { type: "media:list", items, message, diagnostics: replies.diagnostics ?? [] };
     }
     async function rate(value, targets) {
@@ -1674,7 +1860,7 @@ ${source}
       const replies = await session.collect(contacts, request("media:rate", value));
       count += replies.mediaCount;
       stale += replies.stale;
-      const message = describe("已调整 " + count + " 个媒体元素", replies.diagnostics, stale);
+      const message = describe2("已调整 " + count + " 个媒体元素", replies.diagnostics, stale);
       return { type: "media:rate", message, count, stale, diagnostics: replies.diagnostics ?? [] };
     }
     return session;

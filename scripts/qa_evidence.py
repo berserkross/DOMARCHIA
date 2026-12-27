@@ -10,14 +10,17 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 SUITE = (
     "scripts/qa-step4.py", "scripts/qa_frames.py", "scripts/qa_chrome.py", "scripts/qa_editions.py",
+    "scripts/qa_edits.py",
     "scripts/qa_evidence.py", "scripts/qa-assets.lock.json", "scripts/fetch-qa-assets.py",
     "artifacts/20261205-iframe-probe/probe.user.js",
 )
 LOCK = json.loads((ROOT / "scripts/qa-assets.lock.json").read_text(encoding="utf-8"))
 MANAGERS = {"firefox": tuple(LOCK["managers"]), "chrome": tuple(LOCK["chrome_managers"])}
+EDIT_CASES = ("edit-independent", "edit-blacklist", "edit-scope", "edit-command", "edit-delete",
+              "edit-removed", "edit-builtin")
 SHARED = (
     "blacklist", "list", "all", "selected", "stale", "sandbox", "navigating", "playing", "inherited",
-    "new_origin", "top_only", "restored", "edition", "migration", "dual", "preview",
+    "new_origin", "top_only", "restored", "edition", "migration", "dual", "preview", "edits",
 )
 OBSERVATIONS = SHARED + ("reselected", "layers", "excluded", "redirect", "probe")
 LOCAL_OBSERVATIONS = SHARED + ("packets", "requests")
@@ -49,6 +52,8 @@ def project(item, browser, manager, behaviors, sha256, suite, edition, peer_sha2
     local = edition == "noagent"
     peer = "standard" if local else "noagent"
     migration = observations.get("migration") or {}
+    if observations.get("edits") != dict.fromkeys(EDIT_CASES, True):
+        raise ValueError(name + " 跨页编辑检查未通过")
     if observations.get("preview") != dict.fromkeys(PREVIEW, True):
         raise ValueError(name + " 恢复预览和冲突检查未通过")
     if (migration.get("receiver") != peer or migration.get("separate_storage") is not True or
