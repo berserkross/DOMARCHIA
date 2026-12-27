@@ -56,6 +56,7 @@ BEHAVIORS = (
     "stale", "sandbox-controls", "navigating", "playing-rate", "scope-inherited", "scope-top", "scope-restore",
     "edition", "backup-migration", "dual-install",
     "restore-invalid", "restore-unchanged", "restore-cancel", "restore-conflict", "restore-diff",
+    "restore-global",
 ) + ((
     "zero-packets", "page-request", "local-navigation",
 ) if LOCAL else (
@@ -398,7 +399,7 @@ def page_digest(driver):
 
 
 def click_install_controls(driver, result=None):
-    """Confirm a userscript install on the manager's extension page.
+    """Click the install button and return the actual confirmation URL or False.
 
     Violentmonkey and ScriptCat both render their confirm UI with JavaScript and
     only enable the primary button after the script payload is parsed, so a
@@ -425,12 +426,12 @@ def click_install_controls(driver, result=None):
                         if button.is_enabled():
                             button.click()
                             say("CONFIRM_CLICKED", page_url, "#" + control_id)
-                            return True
+                            return page_url
                     except WebDriverException:
                         try:
                             driver.execute_script("arguments[0].click();", button)
                             say("CONFIRM_CLICKED_JS", page_url, "#" + control_id)
-                            return True
+                            return page_url
                         except WebDriverException:
                             pass
 
@@ -462,7 +463,7 @@ def click_install_controls(driver, result=None):
                             continue
                         control.click()
                         say("INSTALL_CONTROL_CLICKED", page_url, label[:120])
-                        return True
+                        return page_url
                     except WebDriverException:
                         continue
 
@@ -556,7 +557,16 @@ def poll_installation(driver, result):
                         "storage_keys": sorted(str(key) for key in storage.get("data", {}).keys()),
                     }
                     return True
-        confirmed = click_install_controls(driver, result) or confirmed
+        if not confirmed:
+            confirmation = click_install_controls(driver, result)
+            confirmed = bool(confirmation)
+            if confirmed and result["manager"] == "scriptcat":
+                # The only extension tab may close immediately on install.
+                # ScriptCat needs optional permissions before it can inject.
+                # Reopen storage using the observed per-profile origin.
+                match = re.match(r"(moz-extension://[^/]+)/", confirmation)
+                if match:
+                    open_storage_probe(driver, "scriptcat", match.group(1))
         if not confirmed and not result.get("install_retry") and retry_local_install(driver):
             result["install_retry"] = True
             continue
@@ -597,7 +607,7 @@ def extension_origin(driver):
     return None
 
 
-def open_storage_probe(driver, manager, addon_id):
+def open_storage_probe(driver, manager, origin=None):
     probe_paths = {
         "tampermonkey": "options.html",
         "violentmonkey": "options/index.html#settings",
@@ -606,11 +616,15 @@ def open_storage_probe(driver, manager, addon_id):
     path = probe_paths.get(manager)
     if not path:
         return
-    origin = extension_origin(driver)
+    origin = origin or extension_origin(driver)
     if not origin:
         print("STORAGE_PROBE_SKIPPED", manager, "no extension tab to derive origin from")
         return
     try:
+        handles = safe_handles(driver)
+        if not handles:
+            return
+        driver.switch_to.window(handles[0])
         driver.switch_to.new_window("tab")
         driver.get("%s/%s" % (origin, path))
         print("STORAGE_PROBE", safe_url(driver))
@@ -698,12 +712,7 @@ def click_permission_controls(driver):
 
 
 def request_optional_permissions(driver):
-    """Ask Firefox for ScriptCat's optional permissions through a trusted click.
-
-    Firefox only accepts permissions.request() from a user input handler, and
-    it refuses to bundle userScripts with any other permission, so one throwaway
-    button is clicked per permission.
-    """
+    """Request userScripts only. Check site access separately in about:addons."""
     script = """
     const api = globalThis.browser || globalThis.chrome;
     window.__qaGranted = null;
@@ -719,7 +728,6 @@ def request_optional_permissions(driver):
       const out = {};
       try {
         out.userScripts = await api.permissions.request({permissions: ["userScripts"]});
-        out.webRequestBlocking = await api.permissions.request({permissions: ["webRequestBlocking"]});
       } catch (error) {
         out.error = String(error);
       }
@@ -895,8 +903,8 @@ def grant_scriptcat_permissions(driver, addon_id, result):
             "status": "manual-required",
             "states": states,
             "reason": (
-                "ScriptCat 1.5.2 declares userScripts and webRequestBlocking as "
-                "optional_permissions. No verified Firefox preference pre-grant was found."
+                "ScriptCat requires userScripts and site access. Check both "
+                "toggles in about:addons with DOMARCHIA_SC_HEADFUL=1."
             ),
         }
         return False
@@ -916,7 +924,7 @@ def grant_scriptcat_permissions(driver, addon_id, result):
 
     print(
         "ScriptCat permission page opened. Complete the userScripts and "
-        "webRequestBlocking authorization if Firefox shows a prompt."
+        "site access authorization if Firefox shows a prompt."
     )
     request_optional_permissions(driver)
     clicked = click_permission_controls(driver)
@@ -933,7 +941,7 @@ def grant_scriptcat_permissions(driver, addon_id, result):
         if wait_seconds > 0:
             print(
                 "等待人工授权：请在打开的 Firefox 窗口里点击允许 userScripts 与 "
-                "webRequestBlocking，最多等 %d 秒。" % wait_seconds
+                "全部网站访问权限，最多等 %d 秒。" % wait_seconds
             )
             deadline_wait = time.monotonic() + wait_seconds
             while time.monotonic() < deadline_wait and not granted:
@@ -1317,7 +1325,8 @@ def run_manager(manager):
                     addon_id = qa_chrome.install_manager(driver, extension, result, HEADFUL)
                 else:
                     addon_id = install_firefox(driver, extension, False, profile, result)
-                    open_storage_probe(driver, manager, addon_id)
+                    if manager != "scriptcat":
+                        open_storage_probe(driver, manager)
                 result["extension_id"] = addon_id
                 print("EXTENSION_INSTALLED", addon_id)
 

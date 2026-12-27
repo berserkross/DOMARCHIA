@@ -195,6 +195,14 @@
     "mail.google.com",
     "outlook.live.com"
   ];
+  function globMatches(href, pattern) {
+    const pieces = pattern.split(/\*+/).map((part) => part.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
+    return new RegExp("^" + pieces.join(".*") + "$", "i").test(href);
+  }
+  function blocksEverySite(patterns) {
+    const globs = patterns.filter((pattern) => pattern.includes("*") && !pattern.includes("\0") && pattern.replace(/\*/g, "").length <= "https:///".length);
+    return ["http://\0/\0", "https://\0/\0"].every((shape) => globs.some((pattern) => globMatches(shape, pattern)));
+  }
   function isBlocked(href, patterns) {
     const url = new URL(href);
     return patterns.some((pattern) => {
@@ -202,8 +210,7 @@
         const domain = pattern.toLowerCase();
         return url.hostname === domain || url.hostname.endsWith("." + domain);
       }
-      const pieces = pattern.split(/\*+/).map((part) => part.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
-      return new RegExp("^" + pieces.join(".*") + "$", "i").test(href);
+      return globMatches(href, pattern);
     });
   }
 
@@ -361,6 +368,7 @@
       sensitiveActions,
       blacklist: rules(current.blacklist, next.blacklist),
       blocked: isBlocked(href, next.blacklist),
+      blocksEverySite: blocksEverySite(next.blacklist),
       legacy: next.mediaScope === void 0,
       modeBefore: current.mediaScope?.mode ?? "all",
       modeAfter: next.mediaScope?.mode ?? "all",
@@ -620,6 +628,29 @@ ${source}
     return action.handler(values, host, context);
   }
 
+  // src/ui/site-warning.js
+  function siteWarning(parent, node, action, id) {
+    const warning = node(parent, "div");
+    warning.className = "site-warning";
+    node(warning, "strong", "将屏蔽所有 HTTP 和 HTTPS 网页");
+    node(warning, "div", "刷新或关闭所有已打开的页面后，可能无法再从面板撤销。请先备份。");
+    const label = node(warning, "label");
+    const check = node(label, "input");
+    check.id = id;
+    check.type = "checkbox";
+    node(label, "span", "我仍要屏蔽全部网站");
+    check.onchange = () => {
+      action.disabled = !warning.hidden && !check.checked;
+    };
+    function reset(required) {
+      warning.hidden = !required;
+      check.checked = false;
+      action.disabled = required;
+    }
+    reset(true);
+    return reset;
+  }
+
   // src/ui/backup.js
   var changeLabels = { add: "新增", edit: "修改", remove: "移除", reset: "还原内置" };
   var fieldLabels = {
@@ -694,7 +725,7 @@ ${source}
       notice.textContent = "与已保存的配置相同，无需替换。";
     } else {
       node(notice, "strong", "将整份替换当前配置，尚未写入。");
-      if (s.blocked) node(notice, "div", "恢复后，当前网址会在下次加载时被屏蔽。");
+      if (s.blocked && !s.blocksEverySite) node(notice, "div", "恢复后，当前网址会在下次加载时被屏蔽。");
       if (s.blacklist.before && !s.blacklist.after) node(notice, "div", "启动黑名单将被清空。");
       if (s.legacy) node(notice, "div", "备份未指定媒体范围，将使用本版默认范围。");
       if (s.scripts || s.sensitiveActions) {
@@ -726,8 +757,9 @@ ${source}
         };
         const apply = node(footer, "button", "替换全部配置");
         apply.id = "restore-apply";
+        if (s.blocksEverySite) siteWarning(notice, node, apply, "ack-restore");
         apply.onclick = (event) => {
-          if (event.isTrusted && box.open) finish(true);
+          if (event.isTrusted && box.open && !apply.disabled) finish(true);
         };
       }
       box.showModal();
@@ -807,10 +839,24 @@ ${source}
     if (!section.isConnected) return;
     const patterns = node(node(section, "label", "黑名单（每行一个域名或 URL 通配符）"), "textarea");
     patterns.value = config.blacklist.join("\n");
-    button(section, "保存黑名单", async () => {
-      refresh(await store.blacklist(patterns.value.split(/\r?\n/).map((s) => s.trim()).filter(Boolean)));
+    const rules2 = () => patterns.value.split(/\r?\n/).map((s) => s.trim()).filter(Boolean);
+    const guard = node(section, "div");
+    let reviewed;
+    const save = button(section, "保存黑名单", async () => {
+      if (reviewed !== patterns.value) checkPatterns();
+      if (save.disabled) return;
+      refresh(await store.blacklist(rules2()));
+      checkPatterns();
       status("黑名单已保存，页面下次加载时生效");
     });
+    save.id = "save-blacklist";
+    const warn = siteWarning(guard, node, save, "ack-blacklist");
+    function checkPatterns() {
+      reviewed = patterns.value;
+      warn(blocksEverySite(rules2()));
+    }
+    patterns.oninput = checkPatterns;
+    checkPatterns();
     const media = node(section, "fieldset");
     node(media, "legend", "控制台的媒体范围");
     const mode = node(media, "select");
@@ -868,6 +914,7 @@ ${source}
       localOnly,
       restored(config2) {
         patterns.value = config2.blacklist.join("\n");
+        checkPatterns();
         populateScope(config2.mediaScope);
       }
     });
@@ -1027,6 +1074,11 @@ ${source}
     #restore-preview details small{display:block;color:#69401e}
     #restore-notice{background:#fff4de;color:#693d09;border-radius:7px;padding:10px 12px}
     #restore-notice[data-same]{background:#eaf5f1;color:#184c48}
+    .site-warning{margin:10px 0;padding:10px 12px;background:#fff0e9;border-left:3px solid #973715;
+      font:14px/1.55 system-ui;color:#70270e;overflow-wrap:anywhere}
+    .site-warning label,#editor .site-warning label{display:flex;align-items:center;gap:6px;margin:8px 0 0}
+    .site-warning input{width:17px;height:17px;accent-color:#923817}
+    #restore-apply:disabled,#save-blacklist:disabled{background:#e4e9e8;color:#465958;border-color:#c2cecc;cursor:not-allowed}
     #media{font:14px/1.5 system-ui;color:#162a30;border-bottom:1px solid #d2dedb;padding:0 0 8px}
     #media-scope{font-weight:600;flex:1} #media header button{padding:4px 8px;font-size:13px}
     #media-clear:disabled{opacity:.58;cursor:default}
@@ -1144,6 +1196,7 @@ ${source}
           status(error?.message ?? String(error));
         }
       };
+      return b;
     }
     function parameterInputs(parent, action, args = {}) {
       const inputs = Object.entries(action.parameters ?? {}).map(([key, rule]) => {

@@ -132,6 +132,26 @@ class DriverTools(unittest.TestCase):
             self.assertNotIn("world-probe", config["BEHAVIORS"])
             self.assertEqual(len(set(config["BEHAVIORS"])), len(config["BEHAVIORS"]))
 
+    def test_scriptcat_closed_confirmation_reopens_its_storage_context(self):
+        poll = self.tools["poll_installation"]
+        driver = Mock()
+        driver.window_handles = ["survivor"]
+        driver.current_url = "moz-extension://fresh/src/options.html"
+        confirm = Mock(return_value="moz-extension://fresh/src/install.html?url=local")
+        storage = Mock(side_effect=[
+            {"available": False},
+            {"available": True, "data": {"scriptCode:1": "// ==UserScript== DOMARCHIA"}},
+        ])
+        result = {"manager": "scriptcat"}
+        with patch.dict(poll.__globals__, {
+            "click_install_controls": confirm, "extension_storage": storage, "POLL_INTERVAL": 0,
+        }), contextlib.redirect_stdout(io.StringIO()):
+            self.assertTrue(poll(driver, result))
+        confirm.assert_called_once()
+        driver.switch_to.window.assert_called_with("survivor")
+        driver.get.assert_called_once_with("moz-extension://fresh/src/options.html")
+        self.assertEqual(result["installation"]["status"], "stored")
+
 
 if __name__ == "__main__":
     unittest.main()

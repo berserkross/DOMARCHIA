@@ -1,3 +1,5 @@
+import { siteWarning } from "./site-warning.js";
+
 const changeLabels = { add: "新增", edit: "修改", remove: "移除", reset: "还原内置" };
 const fieldLabels = { kind: "命令类型", actionId: "动作", args: "参数", source: "源码", world: "执行域",
   name: "名称", enabled: "启用状态", group: "分组", icon: "图标" };
@@ -68,7 +70,7 @@ function confirmRestore(root, plan, node, localOnly, filename) {
     notice.textContent = "与已保存的配置相同，无需替换。";
   } else {
     node(notice, "strong", "将整份替换当前配置，尚未写入。");
-    if (s.blocked) node(notice, "div", "恢复后，当前网址会在下次加载时被屏蔽。");
+    if (s.blocked && !s.blocksEverySite) node(notice, "div", "恢复后，当前网址会在下次加载时被屏蔽。");
     if (s.blacklist.before && !s.blacklist.after) node(notice, "div", "启动黑名单将被清空。");
     if (s.legacy) node(notice, "div", "备份未指定媒体范围，将使用本版默认范围。");
     if (s.scripts || s.sensitiveActions) {
@@ -101,8 +103,9 @@ function confirmRestore(root, plan, node, localOnly, filename) {
       };
       const apply = node(footer, "button", "替换全部配置");
       apply.id = "restore-apply";
+      if (s.blocksEverySite) siteWarning(notice, node, apply, "ack-restore");
       apply.onclick = event => {
-        if (event.isTrusted && box.open) finish(true);
+        if (event.isTrusted && box.open && !apply.disabled) finish(true);
       };
     }
     box.showModal();

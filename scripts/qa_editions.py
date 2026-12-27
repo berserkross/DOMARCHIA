@@ -75,6 +75,33 @@ class EditionChecks(FrameChecks):
         self.wait(lambda: not self.rows("#restore-preview"), "preview-cancel")
         self.passed()
 
+        self.stage("restore-global")
+        patterns = self.shadow("#editor textarea")
+        self.qa.type_shadow(driver, patterns, "*://*/*", replace=True)
+        save = self.shadow("#save-blacklist")
+        ack = self.shadow("#ack-blacklist")
+        assert ack.is_displayed() and not ack.is_selected() and not save.is_enabled()
+        ack.click()
+        assert save.is_enabled()
+        self.qa.type_shadow(driver, patterns, "*")
+        assert not ack.is_selected() and not save.is_enabled()
+        self.qa.type_shadow(driver, patterns, "only.example", replace=True)
+        assert not ack.is_displayed() and save.is_enabled()
+        self.qa.type_shadow(driver, patterns, self.qa.Keys.BACKSPACE, replace=True)
+        assert patterns.get_property("value") == ""
+        fill(json.dumps({**blank, "blacklist": ["http://*", "https://*"]}))
+        self.open_preview()
+        guard = self.shadow("#ack-restore")
+        assert "屏蔽所有 HTTP" in self.shadow("#restore-notice").text
+        assert guard.is_displayed() and not self.shadow("#restore-apply").is_enabled()
+        assert self.shadow("#restore-save").is_enabled()
+        self.screenshot("global")
+        guard.click()
+        assert self.shadow("#restore-apply").is_enabled()
+        self.qa.click_shadow(driver, "#restore-cancel")
+        self.wait(lambda: not self.rows("#restore-preview"), "global-cancel")
+        self.passed()
+
         self.stage("restore-cancel")
         sample = {**SAMPLE, "blacklist": ["127.0.0.1"]}
         text = json.dumps(sample)
@@ -109,6 +136,7 @@ class EditionChecks(FrameChecks):
         assert not driver.execute_script("return document.body.dataset.executed")
         self.observed["preview"] = {
             "invalid_rejected": True, "no_op": True, "blocked_warning": True, "safe_focus": True,
+            "global_guard": True,
             "untrusted_rejected": True, "saved_original": True, "escape": True, "cancel": True,
         }
         self.passed()

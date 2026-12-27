@@ -22,7 +22,7 @@ SHARED = (
 OBSERVATIONS = SHARED + ("reselected", "layers", "excluded", "redirect", "probe")
 LOCAL_OBSERVATIONS = SHARED + ("packets", "requests")
 PREVIEW = ("invalid_rejected", "no_op", "blocked_warning", "safe_focus", "untrusted_rejected",
-           "saved_original", "escape", "cancel", "other_tab_preserved", "fields_and_warnings")
+           "saved_original", "escape", "cancel", "other_tab_preserved", "fields_and_warnings", "global_guard")
 
 
 def suite_digest():

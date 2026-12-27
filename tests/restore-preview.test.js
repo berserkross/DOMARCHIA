@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { configStore } from "../src/core/config.js";
 import { definitions } from "../src/commands/builtin.js";
+import { blocksEverySite, isBlocked } from "../src/core/blacklist.js";
 
 const href = "https://app.example.org/watch";
 const rate = { id: "user:speed", kind: "action", actionId: "media:rate", args: { rate: 1.5 } };
@@ -43,6 +44,7 @@ test("恢复预览按 ID 区分增改删与内置还原，不暴露源码、不�
   assert.equal(summary.pageScripts, 1);
   assert.equal(summary.sensitiveActions, 1);
   assert.equal(summary.blocked, true);
+  assert.equal(summary.blocksEverySite, false);
   assert.deepEqual(summary.blacklist.added, ["example.org"]);
   assert.deepEqual(summary.blacklist.removed, ["old.example"]);
   assert.equal(summary.modeBefore, "filter");
@@ -154,4 +156,29 @@ test("预览保留规则数量和差异，区分清空黑名单、仅顶层与�
   assert.deepEqual(summary.exclude.removed, []);
   assert.equal(summary.scripts, 1);
   assert.equal(summary.pageScripts, 0);
+});
+
+test("全站屏蔽识别共用现有通配符含义，区分站点、路径、协议和全局规则", () => {
+  const urls = ["https://example.org/", "http://localhost/", "https://app.example:8111/a?b=x#c",
+    "http://127.0.0.1:18764/test", "https://[::1]/a/b"];
+  for (const patterns of [["*"], ["*://*/*"], ["*://*"], ["hTTp*"], ["*//*/*"],
+    ["http://*", "https://*/*"], ["**:/**/**/**"], ["http:*", "https://***"]]) {
+    assert.equal(blocksEverySite(patterns), true, String(patterns));
+    assert.ok(urls.every(url => isBlocked(url, patterns)), String(patterns));
+  }
+  for (const patterns of [[], ["*.org"], ["example.org"], ["https://*"], ["http://*"],
+    ["*://*/"], ["*://*.example.org/*"], ["*://*/blocked"], ["*://*/*?*"],
+    ["*://*/**/*"], ["*://*:*/**"], ["*://\u0000/*"]]) {
+    assert.equal(blocksEverySite(patterns), false, String(patterns));
+  }
+});
+
+test("恢复时区分仅命中当前地址和全站屏蔽，预览保留配置原样", async () => {
+  const db = fixture();
+  const all = { ...next, blacklist: ["http://*/*", "https://*"] };
+  const plan = await db.store.previewRestore(JSON.stringify(all), href);
+  assert.equal(plan.summary.blocked, true);
+  assert.equal(plan.summary.blocksEverySite, true);
+  assert.deepEqual(JSON.parse(plan.original()), original);
+  assert.equal(db.writes, 0);
 });

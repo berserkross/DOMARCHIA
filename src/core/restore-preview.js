@@ -1,4 +1,4 @@
-import { isBlocked } from "./blacklist.js";
+import { blocksEverySite, isBlocked } from "./blacklist.js";
 
 // Managers may sort object keys when persisting JSON. Arrays, especially the
 // command list, retain their order. Snapshot now, not when the user confirms.
@@ -52,6 +52,7 @@ export function describeRestore(current, next, registry, href) {
     commands, orderChanged, scripts, pageScripts, sensitiveActions,
     blacklist: rules(current.blacklist, next.blacklist),
     blocked: isBlocked(href, next.blacklist),
+    blocksEverySite: blocksEverySite(next.blacklist),
     legacy: next.mediaScope === undefined,
     modeBefore: current.mediaScope?.mode ?? "all",
     modeAfter: next.mediaScope?.mode ?? "all",

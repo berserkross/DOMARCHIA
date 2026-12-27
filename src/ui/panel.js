@@ -58,6 +58,11 @@ export function mountPanel(registry, store, session) {
     #restore-preview details small{display:block;color:#69401e}
     #restore-notice{background:#fff4de;color:#693d09;border-radius:7px;padding:10px 12px}
     #restore-notice[data-same]{background:#eaf5f1;color:#184c48}
+    .site-warning{margin:10px 0;padding:10px 12px;background:#fff0e9;border-left:3px solid #973715;
+      font:14px/1.55 system-ui;color:#70270e;overflow-wrap:anywhere}
+    .site-warning label,#editor .site-warning label{display:flex;align-items:center;gap:6px;margin:8px 0 0}
+    .site-warning input{width:17px;height:17px;accent-color:#923817}
+    #restore-apply:disabled,#save-blacklist:disabled{background:#e4e9e8;color:#465958;border-color:#c2cecc;cursor:not-allowed}
     #media{font:14px/1.5 system-ui;color:#162a30;border-bottom:1px solid #d2dedb;padding:0 0 8px}
     #media-scope{font-weight:600;flex:1} #media header button{padding:4px 8px;font-size:13px}
     #media-clear:disabled{opacity:.58;cursor:default}
@@ -174,6 +179,7 @@ export function mountPanel(registry, store, session) {
     b.onclick = async () => {
       try { await click(); } catch (error) { status(error?.message ?? String(error)); }
     };
+    return b;
   }
   function parameterInputs(parent, action, args = {}) {
     const inputs = Object.entries(action.parameters ?? {}).map(([key, rule]) => {

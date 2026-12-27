@@ -1,4 +1,6 @@
+import { blocksEverySite } from "../core/blacklist.js";
 import { showBackup } from "./backup.js";
+import { siteWarning } from "./site-warning.js";
 
 export function chooseWorld(parent, node, initial = "sandbox") {
   const select = node(node(parent, "label", "执行域 "), "select");
@@ -14,10 +16,24 @@ export async function showSettings(editor, store, { node, button, refresh, statu
   if (!section.isConnected) return;
   const patterns = node(node(section, "label", "黑名单（每行一个域名或 URL 通配符）"), "textarea");
   patterns.value = config.blacklist.join("\n");
-  button(section, "保存黑名单", async () => {
-    refresh(await store.blacklist(patterns.value.split(/\r?\n/).map(s => s.trim()).filter(Boolean)));
+  const rules = () => patterns.value.split(/\r?\n/).map(s => s.trim()).filter(Boolean);
+  const guard = node(section, "div");
+  let reviewed;
+  const save = button(section, "保存黑名单", async () => {
+    if (reviewed !== patterns.value) checkPatterns();
+    if (save.disabled) return;
+    refresh(await store.blacklist(rules()));
+    checkPatterns();
     status("黑名单已保存，页面下次加载时生效");
   });
+  save.id = "save-blacklist";
+  const warn = siteWarning(guard, node, save, "ack-blacklist");
+  function checkPatterns() {
+    reviewed = patterns.value;
+    warn(blocksEverySite(rules()));
+  }
+  patterns.oninput = checkPatterns;
+  checkPatterns();
   const media = node(section, "fieldset");
   node(media, "legend", "控制台的媒体范围");
   const mode = node(media, "select");
@@ -71,6 +87,7 @@ export async function showSettings(editor, store, { node, button, refresh, statu
     node, button, refresh, status, localOnly,
     restored(config) {
       patterns.value = config.blacklist.join("\n");
+      checkPatterns();
       populateScope(config.mediaScope);
     },
   });
