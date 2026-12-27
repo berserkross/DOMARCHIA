@@ -404,6 +404,16 @@ class FrameChecks:
         self.qa.click_shadow(self.driver, "#settings")
         self.wait(lambda: self.shadow("#scope-mode").is_displayed(), "media-settings")
 
+    def open_preview(self):
+        self.qa.click_named(self.driver, "预览恢复")
+        self.wait(lambda: self.shadow("#restore-preview").is_displayed(), "restore-open")
+
+    def apply_backup(self):
+        self.open_preview()
+        self.qa.click_shadow(self.driver, "#restore-apply")
+        self.wait(lambda: "完整配置已恢复" in self.shadow("output").text, "backup-restore")
+        assert not self.driver.execute_script("return document.body.dataset.executed")
+
     def save_scope(self, mode, exclude=None):
         Select(self.shadow("#scope-mode")).select_by_value(mode)
         if exclude is not None:
@@ -496,8 +506,7 @@ class FrameChecks:
         legacy = json.dumps({"schemaVersion": 1, "commands": [], "blacklist": []})
         self.qa.type_shadow(driver, self.shadow("#backup-json"), legacy, replace=True)
         assert self.shadow("#backup-json").get_property("value") == legacy
-        self.qa.click_named(driver, "用以上 JSON 替换全部配置")
-        self.wait(lambda: "完整配置已恢复" in self.shadow("output").text, "scope-restore")
+        self.apply_backup()
         self.open_page("/media/top")
         assert not self.shadow("#media-mode").is_displayed()
         self.command("媒体列表", "找到 5 个")
@@ -554,4 +563,3 @@ class FrameChecks:
         self.playing_rate()
         self.nested_boundary()
         self.scope_checks()
-        self.world_probe()

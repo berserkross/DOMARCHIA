@@ -55,6 +55,7 @@ BEHAVIORS = (
     "passive-blacklist", "media-no-ui", "media-list", "same-rate", "nested-rate", "target-selection",
     "stale", "sandbox-controls", "navigating", "playing-rate", "scope-inherited", "scope-top", "scope-restore",
     "edition", "backup-migration", "dual-install",
+    "restore-invalid", "restore-unchanged", "restore-cancel", "restore-conflict", "restore-diff",
 ) + ((
     "zero-packets", "page-request", "local-navigation",
 ) if LOCAL else (
@@ -1339,6 +1340,9 @@ def run_manager(manager):
                 checks = (LocalChecks if LOCAL else EditionChecks)(driver, result, sys.modules[__name__])
                 run_behaviors(driver, result, checks)
                 checks.run()
+                checks.preview_checks(profile / "qa-downloads")
+                if not LOCAL:
+                    checks.world_probe()
                 checks.migration(profile / "qa-downloads")
                 if hashlib.sha256(PEER.read_bytes()).hexdigest() != result["peer_sha256"]:
                     raise StageFailure("distribution", "peer changed during acceptance")

@@ -4,7 +4,9 @@ import hashlib
 import json
 import os
 
+from selenium.webdriver.common.action_chains import ActionChains
 from selenium.webdriver.common.by import By
+from selenium.webdriver.common.keys import Keys
 
 from qa_frames import CROSS, TOP, FrameChecks
 
@@ -44,10 +46,113 @@ class EditionChecks(FrameChecks):
         assert json.loads(self.shadow("#backup-json").get_property("value")) == config
         self.apply_backup()
 
-    def apply_backup(self):
-        self.qa.click_named(self.driver, "用以上 JSON 替换全部配置")
-        self.wait(lambda: "完整配置已恢复" in self.shadow("output").text, "backup-restore")
-        assert not self.driver.execute_script("return document.body.dataset.executed")
+    def preview_checks(self, downloads):
+        # The preceding legacy restore left a known empty config. Keep it
+        # intact through failed validation, a no-op and both exit paths.
+        driver = self.driver
+        blank = {"schemaVersion": 1, "commands": [], "blacklist": []}
+        self.open_page("/media/top")
+        self.settings()
+        field = self.shadow("#backup-json")
+
+        def fill(text):
+            self.qa.type_shadow(driver, field, text, replace=True)
+            assert field.get_property("value") == text
+
+        self.stage("restore-invalid")
+        fill('{"schemaVersion":1')
+        self.qa.click_named(driver, "预览恢复")
+        self.wait(lambda: "JSON 格式不正确" in self.shadow("output").text, "invalid-backup")
+        assert not self.rows("#restore-preview")
+        self.passed()
+
+        self.stage("restore-unchanged")
+        fill(json.dumps(blank))
+        self.open_preview()
+        assert "无需替换" in self.shadow("#restore-notice").text
+        assert not self.rows("#restore-apply")
+        self.qa.click_shadow(driver, "#restore-cancel")
+        self.wait(lambda: not self.rows("#restore-preview"), "preview-cancel")
+        self.passed()
+
+        self.stage("restore-cancel")
+        sample = {**SAMPLE, "blacklist": ["127.0.0.1"]}
+        text = json.dumps(sample)
+        fill(text)
+        self.open_preview()
+        cancel = self.shadow("#restore-cancel")
+        assert driver.execute_script("return arguments[0].getRootNode().activeElement === arguments[0]", cancel)
+        message = self.shadow("#restore-notice").text
+        assert "当前网址" in message and "高级 JS 1 条" in message, message
+        self.shadow("#restore-preview summary").click()
+        preview = self.shadow("#restore-preview")
+        assert "新增 2" in preview.text and "Saved rate" in preview.text and "仅顶层" in preview.text
+        assert "dataset.executed" not in preview.text
+        assert preview.get_property("scrollWidth") <= preview.get_property("clientWidth")
+        self.screenshot("preview")
+        apply = self.shadow("#restore-apply")
+        driver.execute_script("arguments[0].click()", apply)
+        assert preview.is_displayed(), "untrusted confirmation accepted"
+        self.qa.click_shadow(driver, "#restore-save")
+        name = "domarchia-noagent-before-restore.json" if self.qa.LOCAL else "domarchia-before-restore.json"
+        original = downloads / name
+        self.wait(lambda: original.is_file() and original.stat().st_size, "save-before-restore")
+        assert json.loads(original.read_bytes()) == blank
+        ActionChains(driver).send_keys(Keys.ESCAPE).perform()
+        self.wait(lambda: not self.rows("#restore-preview"), "preview-escape")
+        assert field.get_property("value") == text
+        self.open_preview()
+        self.qa.click_shadow(driver, "#restore-cancel")
+        self.wait(lambda: not self.rows("#restore-preview"), "preview-cancel")
+        assert self.shadow("#editor textarea").get_property("value") == ""
+        assert "Saved rate" not in self.shadow("#commands").text
+        assert not driver.execute_script("return document.body.dataset.executed")
+        self.observed["preview"] = {
+            "invalid_rejected": True, "no_op": True, "blocked_warning": True, "safe_focus": True,
+            "untrusted_rejected": True, "saved_original": True, "escape": True, "cancel": True,
+        }
+        self.passed()
+
+        self.stage("restore-conflict")
+        self.open_preview()
+        previous = driver.current_window_handle
+        driver.switch_to.new_window("tab")
+        self.open_page("/media/top")
+        self.settings()
+        assert self.shadow("#editor textarea").get_property("value") == ""
+        self.qa.type_shadow(driver, self.shadow("#editor textarea"), "keep.invalid", replace=True)
+        self.qa.click_named(driver, "保存黑名单")
+        self.wait(lambda: "已保存" in self.shadow("output").text, "other-tab-save")
+        driver.switch_to.window(previous)
+        self.qa.click_shadow(driver, "#restore-apply")
+        self.wait(lambda: "当前配置已改变" in self.shadow("output").text, "stale-restore")
+        assert field.get_property("value") == text
+        self.open_page("/media/top")
+        self.settings()
+        assert self.shadow("#editor textarea").get_property("value") == "keep.invalid"
+        assert "Saved rate" not in self.shadow("#commands").text
+        self.observed["preview"]["other_tab_preserved"] = True
+        self.passed()
+
+    def changed_fields(self):
+        self.stage("restore-diff")
+        sample = {"schemaVersion": 1, "blacklist": [], "commands": [
+            {**SAMPLE["commands"][1], "world": "page", "source": "return 'fixture only'"},
+            {"id": "user:literal", "name": "<b>literal</b>", "kind": "action", "actionId": "dom:revealPassword"},
+        ]}
+        self.qa.type_shadow(self.driver, self.shadow("#backup-json"), json.dumps(sample), replace=True)
+        self.open_preview()
+        self.shadow("#restore-preview summary").click()
+        text = self.shadow("#restore-preview").text
+        for label in ("新增 1", "修改 1", "移除 1", "源码、执行域", "黑名单将被清空",
+                      "页面域 1 条", "引用敏感动作 1 条", "<b>literal</b>", "本版默认范围"):
+            assert label in text, (label, text)
+        assert not self.rows("#restore-preview b") and "fixture only" not in text
+        self.qa.click_shadow(self.driver, "#restore-cancel")
+        self.wait(lambda: not self.rows("#restore-preview"), "diff-cancel")
+        assert self.shadow("#editor textarea").get_property("value") == "example.invalid"
+        self.observed["preview"]["fields_and_warnings"] = True
+        self.passed()
 
     def migration(self, downloads):
         # Run only after testing the primary script alone. The source is then
@@ -57,6 +162,8 @@ class EditionChecks(FrameChecks):
         self.open_page("/media/top")
         self.settings()
         self.restore(SAMPLE)
+        self.changed_fields()
+        self.stage("backup-migration")
         name = "domarchia-noagent-backup.json" if self.qa.LOCAL else "domarchia-backup.json"
         backup = downloads / name
         assert not backup.exists()

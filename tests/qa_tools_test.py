@@ -36,6 +36,7 @@ class AcceptanceTools(unittest.TestCase):
             "rates": [1.25, 1, 1, 1, 1], "script_cancelled": True,
         }
         self.data["observations"]["dual"] = {"hosts": 1, "warning": True, "commands_hidden": True}
+        self.data["observations"]["preview"] = dict.fromkeys(qa.PREVIEW, True)
 
     def project(self, expected="standard", **changes):
         return qa.project({**self.data, **changes}, "chrome", "violentmonkey", ["example"],
@@ -52,6 +53,7 @@ class AcceptanceTools(unittest.TestCase):
         for setting in [
             {"sha256": "old"}, {"suite_sha256": "old"}, {"status": "failed"}, {"manager": "scriptcat"},
             {"edition": "noagent"}, {"peer_sha256": "old"},
+            {"observations": {**self.data["observations"], "preview": {"cancel": True}}},
             {"passed": []}, {"passed": ["example", "example"]}, {"world": "unknown"},
             {"observations": {"probe": {}}},
             *({"environment": {**self.data["environment"], key: value}} for key, value in (

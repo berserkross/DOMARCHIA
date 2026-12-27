@@ -17,10 +17,12 @@ LOCK = json.loads((ROOT / "scripts/qa-assets.lock.json").read_text(encoding="utf
 MANAGERS = {"firefox": tuple(LOCK["managers"]), "chrome": tuple(LOCK["chrome_managers"])}
 SHARED = (
     "blacklist", "list", "all", "selected", "stale", "sandbox", "navigating", "playing", "inherited",
-    "new_origin", "top_only", "restored", "edition", "migration", "dual",
+    "new_origin", "top_only", "restored", "edition", "migration", "dual", "preview",
 )
 OBSERVATIONS = SHARED + ("reselected", "layers", "excluded", "redirect", "probe")
 LOCAL_OBSERVATIONS = SHARED + ("packets", "requests")
+PREVIEW = ("invalid_rejected", "no_op", "blocked_warning", "safe_focus", "untrusted_rejected",
+           "saved_original", "escape", "cancel", "other_tab_preserved", "fields_and_warnings")
 
 
 def suite_digest():
@@ -47,6 +49,8 @@ def project(item, browser, manager, behaviors, sha256, suite, edition, peer_sha2
     local = edition == "noagent"
     peer = "standard" if local else "noagent"
     migration = observations.get("migration") or {}
+    if observations.get("preview") != dict.fromkeys(PREVIEW, True):
+        raise ValueError(name + " 恢复预览和冲突检查未通过")
     if (migration.get("receiver") != peer or migration.get("separate_storage") is not True or
             migration.get("script_cancelled") is not True or migration.get("rates") != [1.25, 1, 1, 1, 1] or
             not re.fullmatch("[0-9a-f]{64}", migration.get("sha256", ""))):

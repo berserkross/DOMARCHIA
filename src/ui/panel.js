@@ -40,6 +40,24 @@ export function mountPanel(registry, store, session) {
     #editor fieldset select{width:100%}
     #scope-feedback:not(:empty){margin-top:6px;color:#135d59}
     #scope-feedback[data-state="error"]{color:#982b15}
+    #backup input[type=file]{max-width:100%}
+    #backup button:last-child{background:#135d59;color:white;border-color:#135d59}
+    #restore-preview{width:min(520px,95vw);padding:0;overflow:hidden}
+    #restore-preview[open]{display:flex;flex-direction:column}
+    #restore-preview header,#restore-preview footer{padding:13px 18px;margin:0;flex-shrink:0}
+    #restore-preview header{border-bottom:1px solid #d2dedb}
+    #restore-preview article{padding:16px 18px;overflow:auto;overscroll-behavior:contain;font:14px/1.55 system-ui}
+    #restore-preview footer{border-top:1px solid #d2dedb}
+    #restore-cancel{margin-right:auto}
+    #restore-apply{background:#923817;border-color:#923817;color:white}
+    #restore-apply:hover{background:#70270e}
+    #restore-preview details,#restore-preview p{margin:10px 0}
+    #restore-preview summary{cursor:pointer;font-weight:600;color:#135d59}
+    #restore-preview details div{padding:5px 8px;overflow-wrap:anywhere;border-bottom:1px solid #e2eeec}
+    #restore-preview code{font-size:12px;color:#425859}
+    #restore-preview details small{display:block;color:#69401e}
+    #restore-notice{background:#fff4de;color:#693d09;border-radius:7px;padding:10px 12px}
+    #restore-notice[data-same]{background:#eaf5f1;color:#184c48}
     #media{font:14px/1.5 system-ui;color:#162a30;border-bottom:1px solid #d2dedb;padding:0 0 8px}
     #media-scope{font-weight:600;flex:1} #media header button{padding:4px 8px;font-size:13px}
     #media-clear:disabled{opacity:.58;cursor:default}
@@ -80,6 +98,7 @@ export function mountPanel(registry, store, session) {
     if (!host.isConnected) return;
     event.preventDefault();
     q("#confirm")?.close();
+    q("#restore-preview")?.close();
     q("#dual-warning").hidden = false;
     dialog.dataset.conflict = "true";
     orb.dataset.conflict = "true";
@@ -273,6 +292,7 @@ export function mountPanel(registry, store, session) {
   orb.onlostpointercapture = () => { start = null; };
   orb.onclick = e => { if (!dragged || !e.detail) open(); };
   q("#close").onclick = () => dialog.close();
+  dialog.addEventListener("close", () => q("#restore-preview")?.close());
   search.oninput = render;
   function view(name, populate) {
     editor.hidden = editor.dataset.view === name && !editor.hidden;
@@ -302,6 +322,7 @@ export function mountPanel(registry, store, session) {
     if (parent.contains(host) && (full || host.parentNode === parent)) return;
     const reopen = dialog.open;
     q("#confirm")?.close();
+    q("#restore-preview")?.close();
     if (reopen) dialog.close();
     parent.append(host);
     if (reopen) open();
